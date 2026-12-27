@@ -83,7 +83,7 @@ function Setup() {
   const Pick = ({ k, title, of }: { k: keyof typeof f; title: string; of: [string, string, string?][] }) => <fieldset className="panel"><legend>{title}</legend><div className="cards tight">{of.map(([v, t, about]) => <label key={v} className="pick"><input type="radio" name={k} value={v} checked={f[k] === v} onChange={() => set({ ...f, [k]: v })} /><span>{t}{about && <small>{about}</small>}</span></label>)}</div></fieldset>;
   const save = (e: FormEvent) => { e.preventDefault(); void act(async () => {
     const spec = { policies: { costMode: f.costMode }, region: { preferred: f.region }, compute: { runtime: f.runtime, preferredProviders: ['google-cloud-run'] },
-      ...(f.database === 'none' ? {} : { database: { engine: f.database, preferredProviders: [f.database === 'mysql' ? 'tidb-cloud' : 'neon'] } }), ...(f.files === 'yes' ? { storage: { preferredProviders: ['cloudflare-r2'] } } : {}) };
+      ...(f.database === 'none' ? {} : { database: { engine: f.database, preferredProviders: [f.database === 'mysql' ? 'tidb-cloud' : 'neon'] } }), ...(f.files === 'yes' ? { storage: { preferredProviders: ['cloudflare'] } } : {}) };
     const r = await api<{ id: string }>('/blueprints', { manifest: JSON.stringify({ apiVersion: 'skyrig/v1', kind: 'StackBlueprint', metadata: { name: f.name, version: 1 }, spec }) });
     await api(`/blueprints/${r.id}/default`, {}); go('/clouds');
   }); };

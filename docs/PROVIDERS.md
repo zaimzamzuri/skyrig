@@ -8,7 +8,7 @@ Read on 27 December 2026 from the pages below. Prices and free amounts change, s
 | Free | 5 GiB rows, 5 GiB columns, 50 million request units a month; first five databases | 1 GB per project (20 GB in total), 100 compute hours, 5 GB traffic | 2 million requests, 180,000 vCPU-seconds, 360,000 GiB-seconds a month | 10 GB a month |
 | At the limit | refuses new connections | pauses | **bills** | **bills** |
 | Payment method | no | no | **billing account** | **yes** |
-| Does Skyrig see the use? | no, the provider has no interface for it | yes | no | storage only |
+| Does Skyrig see the use? | no, the provider has no interface for it | yes | not yet | not yet |
 | Source | [plans](https://docs.pingcap.com/tidbcloud/select-cluster-tier/) | [pricing](https://neon.com/pricing) | [pricing](https://cloud.google.com/run/pricing) | [pricing](https://developers.cloudflare.com/r2/pricing/) |
 
 ## The small print

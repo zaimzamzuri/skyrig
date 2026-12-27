@@ -8,7 +8,7 @@ const launchx = () => ({
     policies: {}, region: {},
     compute: { runtime: 'php', preferredProviders: ['google-cloud-run'] },
     database: { engine: 'mysql', strategy: 'fixed', preferredProviders: ['tidb-cloud'] },
-    storage: { preferredProviders: ['cloudflare-r2'] },
+    storage: { preferredProviders: ['cloudflare'] },
   },
 });
 

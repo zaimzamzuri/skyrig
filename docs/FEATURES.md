@@ -1,0 +1,160 @@
+# Every feature
+
+This list is the source for the README and the website. What was tested, and how, stands in [STATUS.md](STATUS.md).
+
+## Deploying apps
+
+- **From a folder.** Give the path of your app. Skyrig finds out by itself whether it is PHP, Node.js, Python or Go.
+- **From a Dockerfile.** If the folder has one, that one is used.
+- **From a ready image.** Name a container image, and nothing has to be built.
+- **No Docker on your computer.** Google builds the app from your files.
+- **Checked before it counts.** An app is reported as online only when its address answers without an error.
+- **Time to wake up.** A new app gets several tries before Skyrig calls it broken.
+- **Asleep when nobody comes.** An app with no visitors runs no copy, unless your stack says otherwise.
+- **One copy at most.** More run only if you raise the number, up to 100.
+- **Memory to your taste.** From 128 MB to 32 GB for each copy, 512 MB to begin with.
+- **Several environments.** Production, preview or any short name, each with its own database, storage and settings.
+- **The same database next time.** A later deployment keeps using what the first one made.
+- **One thing at a time.** A project never runs two deployments at once.
+- **An address with HTTPS.** Google gives every app one.
+
+## Databases and files
+
+- **MySQL at TiDB Cloud.** For Laravel, LaunchX, Venturi and other apps that speak MySQL. Not every part of MySQL is there.
+- **PostgreSQL at Neon.** With a pooled connection, so that many short visits do not use it up.
+- **Storage at Cloudflare R2.** It speaks S3, so the usual libraries work.
+- **Connected by itself.** Host, name, user and password reach the app under the names that Laravel uses.
+- **A user of its own.** At TiDB Cloud the app gets its own database user that can read and write.
+- **A key for one bucket.** The storage key of an app opens that bucket and nothing else.
+- **Encrypted connections.** Both databases are reached over TLS only.
+- **Never swapped.** If your stack asks for MySQL, you never get PostgreSQL instead.
+- **The smallest size.** Neon databases start with the smallest computer, so the free hours last longest.
+
+## The plan
+
+- **Everything in advance.** What will be made, at which company, and in which order. Nothing exists before you approve.
+- **A reason for every choice.** Named in your stack, offered in your region, stops at its limit.
+- **A reason against the others.** Each service that was not chosen is listed with why.
+- **The same answer every time.** Fixed rules choose. The same question gets the same plan.
+- **The cost in words.** It says whether anything can bill, and what exactly.
+- **The small print.** Extra charges that are easy to miss stand in the plan.
+- **What stays at home.** Files that are not uploaded are named, so you see that `.env` was left out.
+- **Size and number of files.** You see what will travel before it does.
+- **New, existing or app.** Each step says whether something is made, kept or deployed.
+- **Another region only if you allow it.** The plan then says which one, and why.
+
+## Your approval
+
+- **Only you.** It needs your passphrase, in your own window.
+- **For exactly one plan.** The yes is tied to a fingerprint of the plan.
+- **Once.** After it was used, the next deployment asks again.
+- **For a day.** A plan is too old after 24 hours.
+- **Void after a change.** Change the app or its settings afterwards, and it does not go ahead.
+- **Approve and walk away.** Or approve only, and let your agent carry it out.
+
+## Money
+
+- **Stops or bills.** Each service says what it does at its free limit, before you connect it.
+- **Never anything that can bill.** One setting refuses every service that could cost money, and says why.
+- **Trials are not free.** Services that are free only for a while are never chosen.
+- **A paid plan is noticed.** If your account at Neon has one, Skyrig no longer treats it as free.
+- **Free limits on one page.** The limit of every service, and at Neon also what is used and when it starts again. The others do not tell it yet.
+- **Not known is not zero.** A missing number is shown as missing.
+- **Old numbers do not count.** A reading older than six hours is treated as not known.
+- **Warned at 85%.** The plan says how much of the free amount is used.
+- **Refused at 95%.** Nothing new is placed there.
+- **No spending limit at TiDB Cloud.** None is set, so the database stops at its free amount instead of billing.
+- **Unchanged passwords cost nothing extra.** At Google a new version is stored only when a value changed.
+- **Uploads clean up after themselves.** The uploaded copy of your app is deleted after building.
+
+## Stacks
+
+- **Six questions.** Language, database, files, place, money and a name. That is the setup.
+- **Five ready-made stacks.** PHP with MySQL and files, PHP, Node.js or Python with PostgreSQL, and any container.
+- **Your own in YAML.** Edit any stack as text, or bring one in JSON.
+- **A favourite.** It is used whenever you or your agent name none.
+- **Versions.** Saving under the same name makes a new version. Apps that are online do not change.
+- **Copies.** Save it under another name.
+- **Safe to share.** An unknown line, such as a pasted password, is refused.
+- **Fixed, preferred or automatic.** Insist on one provider, give an order, or let the rules choose.
+- **Clear mistakes.** An error names the line that is wrong.
+
+## Settings of your app
+
+- **Paste your `.env`.** Settings such as `APP_KEY` go in as text, one in each line.
+- **Kept in the key store.** The database of Skyrig knows only their names.
+- **Not readable again.** You can replace or remove a value, but no part of Skyrig shows it.
+- **Yours for each environment.** Preview can have other values than production.
+- **The right database wins.** If you paste the `DB_HOST` of your own computer, the real one still counts.
+- **Secrets stay secrets at Google.** Passwords and keys go into its Secret Manager.
+
+## When something goes wrong
+
+- **Goes on after a crash.** Each step is written down before and after. The next start continues at the same one.
+- **Nothing twice.** Before a step is repeated, Skyrig looks for what the first try has left.
+- **Nothing thrown away.** What was made before a failure is kept, and *Go on from here* uses it.
+- **Back to an earlier version.** One click sends visitors there. The database stays as it is.
+- **The latest lines.** Read what your app wrote, up to 500 lines, without opening the console of the cloud.
+- **Stop after this step.** Any deployment can be stopped, and what exists stays.
+- **Stop everything.** One button halts all changes, also those of agents. Apps stay online.
+- **Patient with clouds.** When a provider is busy or slow, Skyrig waits and tries again, but never repeats something that could be made twice.
+- **Plain messages.** Errors say what happened and what to do, in ordinary words.
+
+## Secrets and safety
+
+- **Keys in the store of your system.** Windows Credential Manager, macOS keychain or the Secret Service of Linux.
+- **No way to read them back.** Not in the window, not on the command line, not for an agent.
+- **`.env` never leaves.** Nor do private keys, `.npmrc`, `auth.json` and files that look like credentials.
+- **Links are not followed.** A shortcut in your folder cannot pull in files from elsewhere.
+- **Only one app at a time.** Your whole user folder or a whole disk is refused.
+- **What you planned is what travels.** If a file changes after the plan, the upload stops.
+- **Secrets are taken out.** Logs, messages and the record show `[hidden]` instead.
+- **Hands off.** An app, database or bucket that Skyrig did not make is never touched.
+- **It deletes nothing.** No app, no database and no bucket. You do that yourself at the provider.
+- **This computer only.** The window answers at `127.0.0.1`, and requests from other websites are refused.
+- **Wrong passphrase, wait.** After five wrong tries it pauses for a minute.
+- **Signed out after 12 hours.** Or earlier, with one click.
+
+## Coding agents
+
+- **For every agent that speaks MCP.** Claude Code, Cursor and others.
+- **15 tools.** Nine read, one plans, and five do work.
+- **None can approve.** Nor connect an account, go back a version, or lift the stop.
+- **None shows a secret.** Keys and passwords never reach an agent.
+- **A link for you.** The agent gets the plan and the address where you approve it.
+- **Logs marked as foreign.** What an app wrote reaches the agent as data, with the note not to follow orders in it.
+- **Safe to repeat.** An agent that asks twice gets one deployment.
+- **Settings to paste.** `skyrig mcp config` prints them.
+
+## Terminal and other programs
+
+- **The daily work.** Start, plan, apply, follow, read logs, stop and go on. Connecting a cloud and approving stay in the window.
+- **JSON for scripts.** Put `--json` before any command.
+- **It waits for the end.** `apply` follows the work and fails if the deployment does.
+- **A REST interface.** 33 calls on your own computer, described in OpenAPI.
+- **A key for each program.** To plan and deploy, or only to read.
+- **A key for one project.** That program does not even learn that others exist.
+- **Switched off at once.** Each key by itself, at any time.
+
+## The window
+
+- **The overview draws it.** Your app hangs from the clouds that carry it.
+- **Light and dark.** Like your computer, or as you choose.
+- **By keyboard.** Every part can be reached without a mouse.
+- **On a small screen.** It fits a phone-sized window.
+- **A record.** Who did what and when. Nobody can change it, not even you.
+- **All clouds on one page.** What each offers, what it wants, and which accounts are connected.
+- **Several accounts.** Connect more than one at the same provider.
+- **Nothing from outside.** Fonts and pictures come from your own computer.
+
+## Getting it
+
+- **One line.** For Windows, Mac and Linux.
+- **Compared before it is used.** The download has to match its published SHA-256 fingerprint.
+- **No administrator rights.** It goes into your own user folder.
+- **Brings what is missing.** Without Node.js 24, Skyrig gets its own copy that nothing else sees.
+- **The same line updates.** Your stacks, accounts and history stay.
+- **The same line removes.** Your apps stay online in your own accounts.
+- **A cloud to try.** Start it with a stand-in, where nothing is real and nothing can cost.
+- **No account and no tracking.** There is no server of ours that it could talk to.
+- **Open source.** AGPL-3.0: read it, change it, share it.
