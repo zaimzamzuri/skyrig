@@ -4,7 +4,7 @@ import { BackupRhythm, CostMode, SkyrigError } from '@skyrig/contracts';
 /** What the wizard asks. Every level uses some of the answers and leaves the rest alone. */
 export const Answers = z.strictObject({
   name: z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/, 'use small letters, digits and hyphens').default('my-stack'),
-  runtime: z.enum(['php', 'node', 'python', 'go', 'docker']).default('php'),
+  runtime: z.enum(['php', 'node', 'python', 'go', 'docker', 'workers']).default('php'),
   singlePage: z.boolean().default(false),
   engine: z.enum(['mysql', 'postgresql']).default('mysql'),
   files: z.boolean().default(false),
@@ -24,24 +24,30 @@ export interface Level {
   /** What a person should know before choosing it. */
   mind: readonly string[];
   asks: readonly Question[];
+  /** The same level for an app in JavaScript that lives at Cloudflare alone: fewer questions, and what is different. */
+  workers?: { asks: readonly Question[]; note: string };
 }
 
 export const LEVELS: readonly Level[] = [
   { id: 1, title: 'A static site', grade: 'Easy', about: 'Finished pages: a landing page, a portfolio, documents, or a built React or Vue app.',
     adds: ['Online at Cloudflare, close to every visitor', 'Visits are free and not counted', 'Going back to an earlier version'],
     mind: ['One account, and no payment method', 'It runs no PHP and has no database'], asks: ['singlePage'] },
-  { id: 2, title: 'An app', grade: 'Easy', about: 'A program that answers visitors, in PHP, Node.js, Python, Go or a container.',
+  { id: 2, title: 'An app', grade: 'Easy', about: 'A program that answers visitors, in PHP, Node.js, Python, Go or a container. JavaScript can also live at Cloudflare alone.',
     adds: ['A server that sleeps when nobody comes', 'Settings and passwords in a secret store', 'The latest lines of the app'],
-    mind: ['Google needs a billing account, even for the free amount', 'What the app writes to its own disk is gone after a restart'], asks: ['runtime', 'region'] },
+    mind: ['Google needs a billing account, even for the free amount. JavaScript at Cloudflare needs none', 'What the app writes to its own disk is gone after a restart'], asks: ['runtime', 'region'],
+    workers: { asks: ['runtime'], note: 'One account, no payment method, and close to every visitor. The free plan answers 100,000 requests a day. Above that visitors see an error until midnight UTC.' } },
   { id: 3, title: 'An app with a database', grade: 'Medium', about: 'Shops, SaaS and everything that remembers its users.',
-    adds: ['MySQL or PostgreSQL', 'A place for uploaded files, if you want it', 'The app finds both by itself'],
-    mind: ['The databases stop at their free limit and need no card', 'The place for files needs a payment method'], asks: ['runtime', 'engine', 'files', 'region'] },
+    adds: ['MySQL, PostgreSQL, or SQLite at Cloudflare', 'A place for uploaded files, if you want it', 'The app finds both by itself'],
+    mind: ['The databases stop at their free limit and need no card', 'The place for files needs a payment method'], asks: ['runtime', 'engine', 'files', 'region'],
+    workers: { asks: ['runtime', 'files', 'region'], note: 'The database is D1, which is SQLite at Cloudflare. It needs no payment method, stops at its free amount, and can go back to any minute of the last 7 days.' } },
   { id: 4, title: 'With offsite backup', grade: 'Advanced', about: 'For data that must not get lost, whatever happens to one company or one account.',
     adds: ['Encrypted copies at another company, by the clock, also when your computer is off', 'One before every new version', 'Each copy is read back and compared', 'Putting one back, after your yes'],
-    mind: ['You keep a recovery key. Without it nobody can open the copies'], asks: ['runtime', 'engine', 'files', 'region', 'every', 'keepDays'] },
+    mind: ['You keep a recovery key. Without it nobody can open the copies'], asks: ['runtime', 'engine', 'files', 'region', 'every', 'keepDays'],
+    workers: { asks: ['runtime', 'files', 'region'], note: 'With Cloudflare alone there is no copy at another company. What you get is level 3: the database can go back to any minute of the last 7 days. For copies elsewhere, choose another language.' } },
   { id: 5, title: 'A complete system', grade: 'Expert', about: 'The app runs twice, in two regions, behind one address.',
     adds: ['A second copy in another region', 'A balancer that shares the visitors and goes around a copy that is down', 'More servers at busy times, as many as you allow'],
-    mind: ['The app has to keep sessions in the database or in cookies', 'The free balancer passes 100,000 requests a day, and one visit can take several', 'The database stays one: if it is down, both copies wait for it'], asks: ['runtime', 'engine', 'files', 'region', 'mode', 'copies', 'every', 'keepDays'] },
+    mind: ['The app has to keep sessions in the database or in cookies', 'The free balancer passes 100,000 requests a day, and one visit can take several', 'The database stays one: if it is down, both copies wait for it'], asks: ['runtime', 'engine', 'files', 'region', 'mode', 'copies', 'every', 'keepDays'],
+    workers: { asks: ['runtime', 'files', 'region'], note: 'Cloudflare runs the app close to every visitor by itself, so there is no second copy and no balancer to set up. The database stays one, it can go back to any minute of the last 7 days, and there is no copy at another company.' } },
 ];
 
 /** The stack of a level. Only the parts of that level are in it, so nothing comes as a surprise. */
@@ -53,6 +59,10 @@ export function levelStack(level: number, input: unknown): Record<string, unknow
   const a = r.data;
   const metadata = { name: a.name, version: 1, description: `Level ${l.id}: ${l.title}` };
   if (level === 1) return { apiVersion: 'skyrig/v1', kind: 'StackBlueprint', metadata, spec: { policies: { costMode: 'strict-zero' }, region: {}, compute: { runtime: 'static', preferredProviders: ['cloudflare'], ...(a.singlePage ? { singlePage: true } : {}) } } };
+  if (a.runtime === 'workers') return { apiVersion: 'skyrig/v1', kind: 'StackBlueprint', metadata: { ...metadata, description: level === 2 ? 'An app at Cloudflare alone' : 'An app with a database at Cloudflare alone' }, spec: {
+    policies: { costMode: a.costMode }, region: { preferred: a.region }, compute: { runtime: 'workers', preferredProviders: ['cloudflare'] },
+    ...(level >= 3 ? { database: { engine: 'sqlite', preferredProviders: ['cloudflare'] } } : {}), ...(level >= 3 && a.files ? { storage: { preferredProviders: ['cloudflare'] } } : {}),
+  } };
   return { apiVersion: 'skyrig/v1', kind: 'StackBlueprint', metadata, spec: {
     policies: { costMode: a.costMode }, region: { preferred: a.region },
     compute: { runtime: a.runtime, preferredProviders: ['google-cloud-run'], maxInstances: level === 5 ? a.copies : 1 },

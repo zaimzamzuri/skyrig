@@ -18,6 +18,16 @@ const front: Capability = {
   notes: ['The free plan passes 100,000 requests a day, for all Workers of the account together, and pictures of the app count too. Above that visitors see an error until midnight UTC.'],
   docs: 'https://developers.cloudflare.com/workers/platform/limits/', verifiedOn: '2026-12-28',
 };
+const workers: Capability = {
+  service: 'cloudflare-workers', kind: 'compute', classification: 'hard-limited-free', needsBilling: false, regions: ['global'], runtimes: ['workers'], hiddenCosts: [],
+  notes: ['The free plan answers 100,000 requests a day, for all Workers of the account together. Above that visitors see an error until midnight UTC.', 'It gives each request 10 ms of computing. Waiting for the database does not count, but heavy pages can need more.'],
+  docs: 'https://developers.cloudflare.com/workers/platform/limits/', verifiedOn: '2026-12-28',
+};
+const d1: Capability = {
+  service: 'cloudflare-d1', kind: 'database', classification: 'hard-limited-free', needsBilling: false, regions: Object.keys(HINTS), engines: ['sqlite'], hiddenCosts: [],
+  notes: ['The free plan reads 5 million rows and writes 100,000 rows a day, and one database holds up to 500 MB. Above that the database answers with an error until midnight UTC.'],
+  docs: 'https://developers.cloudflare.com/d1/platform/pricing/', verifiedOn: '2026-12-28',
+};
 /** The day whose behaviour of the platform is used. It never changes by itself. */
 const DATE = '2026-12-01';
 const TAG = 'made-by-skyrig';
@@ -30,6 +40,8 @@ interface Script { id: string; tags?: string[] | null }
 interface Envelope<T> { result: T; result_info?: { page?: number; total_pages?: number; total_count?: number; per_page?: number; cursor?: string } }
 interface Bucket { name: string; location?: string }
 interface Token { id: string; name: string; value?: string }
+interface D1 { uuid: string; name: string }
+interface Module { path: string; type: string; data: Uint8Array | string }
 
 export function cloudflare(o: Pick<HttpOptions, 'fetch' | 'sleep'> & { baseUrl?: string } = {}): ProviderAdapter {
   const http = (secret: string) => new HttpClient({
@@ -92,12 +104,38 @@ export function cloudflare(o: Pick<HttpOptions, 'fetch' | 'sleep'> & { baseUrl?:
     if (!id) throw new SkyrigError('DEPLOYMENT_FAILED', 'Cloudflare took the upload, but no version of it is online.', { provider: 'cloudflare', retryable: true });
     return id;
   };
-  const publish = async (c: Context, name: string, metadata: Record<string, unknown>, main?: string): Promise<Deployed> => {
+  const foundD1 = (d: D1): FoundResource => ({ kind: 'd1-database', nativeId: d.uuid, name: d.name, region: null, metadata: {} });
+  const databases = async (c: Context, name?: string): Promise<D1[]> => {
+    const all: D1[] = [];
+    for (let page = 1; page <= 20; page++) {
+      const { result } = await http(c.secret).json<Envelope<D1[]>>({ path: at(c, 'd1/database'), query: { page, per_page: 1000, name }, ...sig(c) });
+      all.push(...result);
+      if (result.length < 1000) break;
+    }
+    return all;
+  };
+  const d1Path = (c: Context, id: string, more = '') => at(c, `d1/database/${encodeURIComponent(id)}${more}`);
+  const sql = async (c: Context, id: string, text: string): Promise<Record<string, unknown>[]> => (await http(c.secret).json<Envelope<{ results?: Record<string, unknown>[] }[]>>({ method: 'POST', path: d1Path(c, id, '/query'), json: { sql: text }, ...sig(c) })).result.at(-1)?.results ?? [];
+  /** Runs the table files that this database has not seen, in order, and keeps the same book about it as Cloudflare's own tool. */
+  const migrate = async (c: Context, id: string, files: readonly { name: string; sql: string }[]): Promise<void> => {
+    if (files.length === 0) return;
+    await sql(c, id, 'CREATE TABLE IF NOT EXISTS d1_migrations (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE, applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL);');
+    const done = new Set((await sql(c, id, 'SELECT name FROM d1_migrations;')).map((r) => r['name']));
+    for (const f of files.filter((x) => !done.has(x.name))) {
+      // The last command may lack its semicolon. Two dashes inside a text are no comment, so texts are read as a whole.
+      const bare = f.sql.replace(/'(?:[^']|'')*'|"(?:[^"]|"")*"|`[^`]*`|\[[^\]]*\]|--[^\n]*|\/\*[\s\S]*?(?:\*\/|$)/g, (m) => (m.startsWith('--') || m.startsWith('/*') ? '' : 'x')).trim();
+      try { await sql(c, id, `${f.sql}\n${bare === '' || bare.endsWith(';') ? '' : ';\n'}INSERT INTO d1_migrations (name) VALUES ('${f.name.replaceAll("'", "''")}');`); } catch (e) {
+        if (e instanceof SkyrigError && !e.retryable) throw new SkyrigError('DEPLOYMENT_FAILED', `The table file ${f.name} was not accepted by the database. The version that is online was not changed.`, { provider: 'cloudflare', details: { reason: e.message } });
+        throw e;
+      }
+    }
+  };
+  const publish = async (c: Context, name: string, metadata: Record<string, unknown>, modules: readonly Module[] = []): Promise<Deployed> => {
     const mine = (await scripts(c)).find((s) => s.id === name);
     if (mine && !mine.tags?.includes(TAG)) throw new SkyrigError('RESOURCE_CONFLICT', 'Cloudflare has a Worker with this name that Skyrig did not make.', { provider: 'cloudflare' });
     const body = new FormData();
-    body.append('metadata', new Blob([JSON.stringify({ ...metadata, compatibility_date: DATE, tags: [TAG] })], { type: 'application/json' }));
-    if (main !== undefined) body.append('main.js', new Blob([main], { type: 'application/javascript+module' }), 'main.js');
+    body.append('metadata', new Blob([JSON.stringify({ compatibility_date: DATE, ...metadata, tags: [TAG] })], { type: 'application/json' }));
+    for (const m of modules) body.append(m.path, new Blob([m.data as BlobPart], { type: m.type }), m.path);
     const h = http(c.secret);
     await h.send({ method: 'PUT', path: script(c, name), body, repeatable: true, ...sig(c) });
     await h.send({ method: 'POST', path: script(c, name, '/subdomain'), json: { enabled: true, previews_enabled: false }, repeatable: true, ...sig(c) });
@@ -129,11 +167,11 @@ export function cloudflare(o: Pick<HttpOptions, 'fetch' | 'sleep'> & { baseUrl?:
   };
   const denied = <T>(p: Promise<T>): Promise<T | null> => p.catch((e: unknown) => { if (e instanceof SkyrigError && e.code === 'PERMISSION_DENIED') return null; throw e; });
   return {
-    id: 'cloudflare', name: 'Cloudflare', isMock: false, capabilities: [r2, site, front], keyHelp: { 
+    id: 'cloudflare', name: 'Cloudflare', isMock: false, capabilities: [r2, site, workers, d1, front], keyHelp: { 
       // The page of Cloudflare opens with these rights filled in. Only the person can press Create.
-      url: `https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=${encodeURIComponent(JSON.stringify([{ key: 'account_settings', type: 'read' }, { key: 'workers_scripts', type: 'edit' }, { key: 'workers_r2', type: 'edit' }, { key: 'account_api_tokens', type: 'edit' }]))}&accountId=*&zoneId=all&name=Skyrig`,
-      text: 'Make a token that may edit Workers Scripts. For files it also has to edit Workers R2 Storage and Account API Tokens, and R2 has to be switched on first, which needs a payment method.',
-      steps: ['Sign up at Cloudflare. The free plan is enough.', 'Open the link below. The rights are filled in already.', 'For a static site or a balancer only, you can take the two rights R2 Storage and API Tokens away.', 'Press Continue to summary, then Create Token, and copy it. It is shown once.'],
+      url: `https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=${encodeURIComponent(JSON.stringify([{ key: 'account_settings', type: 'read' }, { key: 'workers_scripts', type: 'edit' }, { key: 'd1', type: 'edit' }, { key: 'workers_r2', type: 'edit' }, { key: 'account_api_tokens', type: 'edit' }]))}&accountId=*&zoneId=all&name=Skyrig`,
+      text: 'Make a token that may edit Workers Scripts and D1. For files it also has to edit Workers R2 Storage and Account API Tokens, and R2 has to be switched on first, which needs a payment method.',
+      steps: ['Sign up at Cloudflare. The free plan is enough.', 'Open the link below. The rights are filled in already.', 'For an app without files you can take the two rights R2 Storage and API Tokens away. A static site needs only Workers Scripts.', 'To read the lines of an app in Skyrig, add the right Workers Observability, Read. Cloudflare cannot fill that one in.', 'Press Continue to summary, then Create Token, and copy it. It is shown once.'],
     },
     async authenticate({ secret, signal }) {
       const h = http(secret);
@@ -147,46 +185,75 @@ export function cloudflare(o: Pick<HttpOptions, 'fetch' | 'sleep'> & { baseUrl?:
       return accounts.map((a) => ({ externalId: a.id, label: a.name, billing: 'unknown' }));
     },
     async inventory(c) {
-      const [b, s] = [await denied(buckets(c)), await denied(scripts(c))];
-      return { found: [...(b ?? []).map(found), ...(s ?? []).map((x) => worker(x.id))], unseen: [...(b ? [] : ['r2-bucket']), ...(s ? [] : ['worker'])] };
+      const [b, s, d] = [await denied(buckets(c)), await denied(scripts(c)), await denied(databases(c))];
+      return { found: [...(b ?? []).map(found), ...(s ?? []).map((x) => worker(x.id)), ...(d ?? []).map(foundD1)], unseen: [...(b ? [] : ['r2-bucket']), ...(s ? [] : ['worker']), ...(d ? [] : ['d1-database'])] };
     },
-    quotas: async (c) => ([[r2, 'storage', 'GB-month', 10], [r2, 'class-a', 'operations', 1_000_000], [r2, 'class-b', 'operations', 10_000_000], [front, 'requests', 'requests a day', 100_000]] as const).map(([of, metric, unit, limit]) => ({
+    quotas: async (c) => ([[r2, 'storage', 'GB-month', 10], [r2, 'class-a', 'operations', 1_000_000], [r2, 'class-b', 'operations', 10_000_000], [workers, 'requests', 'requests a day', 100_000], [d1, 'rows-read', 'rows a day', 5_000_000], [d1, 'rows-written', 'rows a day', 100_000], [front, 'requests', 'requests a day', 100_000]] as const).map(([of, metric, unit, limit]) => ({
       providerAccountId: c.accountId, serviceId: of.service, metric, unit, scope: 'account' as const, limit, observedUsage: null, estimatedUsage: null, reservedUsage: 0, resetAt: null,
-      observedAt: new Date().toISOString(), source: 'registry' as const, confidence: 'unknown' as const, overageBehavior: of === front ? 'hard-stop' as const : 'billed' as const,
+      observedAt: new Date().toISOString(), source: 'registry' as const, confidence: 'unknown' as const, overageBehavior: of === r2 ? 'billed' as const : 'hard-stop' as const,
     })),
     compute: {
       async deploy(c, s) {
-        if (!s.site) throw new SkyrigError('CAPABILITY_UNSUPPORTED', 'Cloudflare carries static sites in Skyrig, and no apps.', { provider: 'cloudflare' });
-        const all = s.site.files();
+        const w = s.worker;
+        if (!s.site && !w) throw new SkyrigError('CAPABILITY_UNSUPPORTED', 'Cloudflare runs static sites and apps for Workers, and no containers in Skyrig.', { provider: 'cloudflare' });
+        const all = s.site?.files() ?? w?.assets?.files ?? [];
         // Two files with a meaning of their own: they steer the site and are not published.
         const text = (n: string) => { const f = all.find((x) => x.path === n); return f ? Buffer.from(f.data).toString('utf8') : undefined; };
         const files = all.filter((f) => f.path !== '_headers' && f.path !== '_redirects');
         const [headers, redirects] = [text('_headers'), text('_redirects')];
         const config = {
-          html_handling: 'auto-trailing-slash', not_found_handling: s.site.singlePage ? 'single-page-application' : files.some((f) => f.path === '404.html') ? '404-page' : 'none',
+          ...(w ? w.assets?.config : { html_handling: 'auto-trailing-slash', not_found_handling: s.site!.singlePage ? 'single-page-application' : files.some((f) => f.path === '404.html') ? '404-page' : 'none' }),
           ...(headers === undefined ? {} : { _headers: headers }), ...(redirects === undefined ? {} : { _redirects: redirects }),
         };
-        return publish(c, s.name, { assets: { jwt: await upload(c, s.name, files), config } });
+        const assets = s.site || w?.assets ? { assets: { jwt: await upload(c, s.name, files), config } } : {};
+        if (!w) return publish(c, s.name, assets);
+        const bindings: { type: string; name: string; [k: string]: unknown }[] = [];
+        // Each name counts once. What Skyrig made comes first, then what the owner typed, then what stands in the file of the app.
+        const add = (type: string, name: string, more: Record<string, unknown>) => { if (!bindings.some((b) => b.name === name)) bindings.push({ type, name, ...more }); };
+        if (w.database) add('d1', w.database.binding, { id: w.database.id });
+        if (w.storage) add('r2_bucket', w.storage.binding, { bucket_name: w.storage.bucket });
+        if (w.assets?.binding) add('assets', w.assets.binding, {});
+        for (const [k, v] of Object.entries(s.secretEnv)) add('secret_text', k, { text: v });
+        for (const [k, v] of Object.entries(w.vars)) if (typeof v === 'string') add('plain_text', k, { text: v }); else add('json', k, { json: v });
+        for (const [k, v] of Object.entries(s.env)) add('plain_text', k, { text: v });
+        // New tables come first: the version that is online does not mind them, and the new one needs them.
+        if (w.database) await migrate(c, w.database.id, w.database.migrations);
+        return publish(c, s.name, { ...assets, main_module: w.main, bindings, compatibility_date: w.date ?? DATE, compatibility_flags: w.flags, observability: { enabled: true } }, w.modules);
       },
       async rollback(c, name, version) {
         if (!/^[0-9a-f-]{36}$/.test(version)) throw new SkyrigError('VALIDATION_FAILED', 'This is not a version.', { provider: 'cloudflare' });
         await http(c.secret).send({ method: 'POST', path: script(c, name, '/deployments'), json: { strategy: 'percentage', versions: [{ percentage: 100, version_id: version }] }, ...sig(c) });
         return { resource: worker(name), url: `https://${name}.${await domain(c)}.workers.dev`, revision: version };
       },
-      /** Finished pages write no lines. */
-      logs: async () => [],
+      /** Finished pages write no lines, so for them this is empty. */
+      async logs(c, name, limit) {
+        const to = Date.now();
+        const { result } = await http(c.secret).json<Envelope<{ events?: { events?: { timestamp?: number; $metadata: { message?: string; error?: string } }[] } }>>({
+          method: 'POST', path: at(c, 'workers/observability/telemetry/query'), ...sig(c),
+          json: { queryId: 'skyrig-lines', timeframe: { from: to - 24 * 3600_000, to }, view: 'events', limit, parameters: { filters: [{ key: '$metadata.service', operation: 'eq', type: 'string', value: name }] } },
+        });
+        return (result.events?.events ?? []).map((e) => ({ at: new Date(e.timestamp ?? to).toISOString(), text: e.$metadata.error ?? e.$metadata.message ?? '' }));
+      },
       destroy: async (c, name) => { await http(c.secret).send({ method: 'DELETE', path: script(c, name), ...sig(c) }); },
     },
     balancer: {
       address: async (c, name) => `https://${name}.${await domain(c)}.workers.dev`,
-      deploy: (c, s) => publish(c, s.name, { main_module: 'main.js', bindings: [{ type: 'plain_text', name: 'ORIGINS', text: JSON.stringify(s.origins) }, { type: 'plain_text', name: 'MODE', text: s.mode }] }, BALANCER),
+      deploy: (c, s) => publish(c, s.name, { main_module: 'main.js', bindings: [{ type: 'plain_text', name: 'ORIGINS', text: JSON.stringify(s.origins) }, { type: 'plain_text', name: 'MODE', text: s.mode }] }, [{ path: 'main.js', type: 'application/javascript+module', data: BALANCER }]),
+    },
+    database: {
+      find: async (c, s) => { const d = (await databases(c, s.name)).find((x) => x.name === s.name); return d ? foundD1(d) : null; },
+      /** The app reaches it without a password, so there is none to keep. */
+      credentials: async () => ({}),
+      create: async (c, s) => ({ resource: foundD1((await http(c.secret).json<Envelope<D1>>({ method: 'POST', path: at(c, 'd1/database'), json: { name: s.name, ...(HINTS[s.region] ? { primary_location_hint: HINTS[s.region] } : {}) }, ...sig(c) })).result), secrets: {} }),
+      destroy: async (c, id) => { await http(c.secret).send({ method: 'DELETE', path: d1Path(c, id), ...sig(c) }); },
+      rewind: { days: 7, to: async (c, id, when) => { await http(c.secret).send({ method: 'POST', path: d1Path(c, id, '/time_travel/restore'), query: { timestamp: when }, ...sig(c) }); } },
     },
     storage: {
       find: async (c, s) => { const b = (await buckets(c)).find((x) => x.name === s.name); return b ? found(b) : null; },
       credentials,
       async create(c, s) {
         const b = (await http(c.secret).json<Envelope<Bucket>>({ method: 'POST', path: at(c, 'r2/buckets'), json: { name: s.name, ...(HINTS[s.region] ? { locationHint: HINTS[s.region] } : {}) }, ...sig(c) })).result;
-        return { resource: found(b), secrets: await credentials(c, b.name) };
+        return { resource: found(b), secrets: s.bound ? {} : await credentials(c, b.name) };
       },
       destroy: async (c, name) => { await http(c.secret).send({ method: 'DELETE', path: at(c, `r2/buckets/${encodeURIComponent(name)}`), ...sig(c) }); },
     },

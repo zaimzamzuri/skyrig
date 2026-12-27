@@ -98,10 +98,11 @@ export function routes({ engine, store, auth, adapters, version, mcp }: Services
     }),
     route({ method: 'GET', path: '/projects/:id/backups', role: 'reader', summary: 'The copies of the database at the other company; null means this app has no backup', run: (c) => { mine(c.who, c.params['id']); return engine.backups(c.params['id']!, c.query['environment'] ?? 'production'); } }),
     route({ method: 'GET', path: '/projects/:id/recovery-key', role: 'owner', summary: 'The key that opens the backups, to be kept outside this computer', run: (c) => engine.recoveryKey(c.who, c.params['id']!, c.query['environment'] ?? 'production', c.requestId) }),
+    route({ method: 'GET', path: '/projects/:id/rewind', role: 'reader', summary: 'How far back the database can go by itself; null means it cannot', run: (c) => { mine(c.who, c.params['id']); return engine.rewind(c.params['id']!, c.query['environment'] ?? 'production'); } }),
     route({
-      method: 'POST', path: '/projects/:id/restore-plan', role: 'agent', summary: 'Work out how to put a backup back; changes nothing until the owner approves the plan',
-      body: z.strictObject({ environment: z.string().default('production'), backup: z.string().min(1).max(200) }),
-      run: (c) => { mine(c.who, c.params['id']); return engine.planRestore(c.who, { projectId: c.params['id']!, ...c.body }); },
+      method: 'POST', path: '/projects/:id/restore-plan', role: 'agent', summary: 'Work out how to put a backup back, or the database to one minute; changes nothing until the owner approves the plan',
+      body: z.union([z.strictObject({ environment: z.string().default('production'), backup: z.string().min(1).max(200) }), z.strictObject({ environment: z.string().default('production'), at: z.iso.datetime({ offset: true }) })]),
+      run: (c) => { mine(c.who, c.params['id']); const projectId = c.params['id']!; return 'at' in c.body ? engine.planRewind(c.who, { projectId, ...c.body }) : engine.planRestore(c.who, { projectId, ...c.body }); },
     }),
     route({
       method: 'POST', path: '/plans', role: 'agent', summary: 'Work out what a deployment would do; creates nothing',

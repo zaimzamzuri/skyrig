@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { inspect, pack, packTexts, siteFiles, siteFolder, type Inspection } from '@skyrig/artifacts';
+import { inspect, inspectWorker, pack, packTexts, siteFiles, siteFolder, workerParts, type Inspection } from '@skyrig/artifacts';
 import { SkyrigError, StackBlueprint, isSettled, type BackupRhythm, type OperationState, type QuotaObservation } from '@skyrig/contracts';
 import { newRef, type Vault } from '@skyrig/credential-vault';
 import type { Redactor } from '@skyrig/logging';
@@ -209,9 +209,13 @@ export class Engine {
     if (!ENVIRONMENT.test(input.environment)) throw new SkyrigError('VALIDATION_FAILED', 'The environment needs a short name, like production.');
     const spec = StackBlueprint.parse(JSON.parse(row.normalized)).spec;
     const isSite = spec.compute.runtime === 'static';
-    if (isSite && !('directory' in input.source)) throw new SkyrigError('INVALID_CONFIGURATION', 'A static site needs a folder on this computer.');
-    const app = 'directory' in input.source ? inspect(isSite ? siteFolder(input.source.directory) : input.source.directory) : null;
-    if (app && !isSite && !app.hasDockerfile && spec.compute.runtime !== 'docker' && app.runtime !== spec.compute.runtime) {
+    const isWorker = spec.compute.runtime === 'workers';
+    if ((isSite || isWorker) && !('directory' in input.source)) throw new SkyrigError('INVALID_CONFIGURATION', `${isSite ? 'A static site' : 'An app for Cloudflare Workers'} needs a folder on this computer.`);
+    const worker = isWorker && 'directory' in input.source ? inspectWorker(input.source.directory) : null;
+    if (worker?.parts.database && !spec.database) throw new SkyrigError('INVALID_CONFIGURATION', 'This app uses a database, and the stack has none. Choose level 3 in the guided setup.');
+    if (worker?.parts.storage && !spec.storage) throw new SkyrigError('INVALID_CONFIGURATION', 'This app keeps files, and the stack has no place for them. Say yes to files in the guided setup.');
+    const app = worker ? worker.app : 'directory' in input.source ? inspect(isSite ? siteFolder(input.source.directory) : input.source.directory) : null;
+    if (app && !isSite && !isWorker && !app.hasDockerfile && spec.compute.runtime !== 'docker' && app.runtime !== spec.compute.runtime) {
       throw new SkyrigError('INVALID_CONFIGURATION', `This folder holds a ${app.runtime} app, but the stack is made for ${spec.compute.runtime}.`);
     }
     const now = this.#now();
@@ -224,17 +228,29 @@ export class Engine {
     const step = (id: Step['id'], action: Step['action'], title: string, c: Choice, detail: Record<string, unknown>) => {
       steps.push({ id, action, title, accountId: c.accountId, provider: c.provider, isMock: this.#adapter(c.provider).isMock, spec: detail, dependsOn: action === 'deploy' ? steps.map((x) => x.id) : [] });
     };
+    // Set for an app at Cloudflare Workers: it reaches its database and files only inside its own account.
+    let home: string | undefined;
     const keep = (id: 'database' | 'storage' | 'vault', n: Omit<Need, 'region' | 'allowOtherRegion'>, label: string, make: (c: Choice) => Record<string, unknown>) => {
       const have = this.#owned(project.id, id, name);
-      const c = find(id, n, have ? candidates.filter((x) => x.accountId === have.accountId) : candidates);
+      const pool = have ? candidates.filter((x) => x.accountId === have.accountId) : home ? candidates.filter((x) => x.accountId === home) : candidates;
+      if (have && n.engine && !pool.some((x) => x.capability.engines?.includes(n.engine as never))) {
+        throw new SkyrigError('INVALID_CONFIGURATION', `This app has its data at ${pool[0]?.adapter.name ?? 'another cloud'}, in another kind of database than this stack wants. Skyrig does not move data between them. Give the new app another name.`);
+      }
+      const c = find(id, n, pool);
       const at = this.#adapter(c.provider).name;
       step(id, have ? 'reuse' : 'create', have ? `Keep using the ${label} at ${at}` : `Create a ${label} at ${at}`, c, have ? { ...have.result, ...(id === 'vault' ? { wanted: make(c) } : {}) } : make(c));
     };
     const pick = (x: { strategy: Need['strategy']; preferredProviders?: string[] | undefined }) => ({ strategy: x.strategy, preferred: x.preferredProviders ?? [] });
     const { database: d, storage: s, compute: k, backup: b, balancer: l } = spec;
+    const runner = { kind: 'compute' as const, ...pick(k), runtime: k.runtime };
+    if (isWorker) {
+      const has = this.#owned(project.id, 'database', name) ?? this.#owned(project.id, 'storage', name);
+      const own = has && candidates.some((x) => x.accountId === has.accountId && x.capability.runtimes?.includes('workers')) ? candidates.filter((x) => x.accountId === has.accountId) : candidates;
+      home = find('compute', runner, own).accountId;
+    }
     if (d) keep('database', { kind: 'database', ...pick(d), engine: d.engine }, `${{ mysql: 'MySQL', postgresql: 'PostgreSQL', sqlite: 'SQLite' }[d.engine]} database`, (c) => ({ name, engine: d.engine, region: c.region }));
-    if (s) keep('storage', { kind: 'storage', ...pick(s) }, 'storage bucket', (c) => ({ name, region: c.region }));
-    const host = find('compute', { kind: 'compute', ...pick(k), runtime: k.runtime });
+    if (s) keep('storage', { kind: 'storage', ...pick(s) }, 'storage bucket', (c) => ({ name, region: c.region, ...(isWorker ? { bound: true } : {}) }));
+    const host = choices['compute'] ?? find('compute', runner);
     const notes: string[] = [];
     if (b) {
       // The backup work comes before the app, so there is a fresh copy before a new version changes any data.
@@ -244,7 +260,7 @@ export class Engine {
       step('backup', 'deploy', `${{ '6-hours': 'Back up every 6 hours', day: 'Back up every night', week: 'Back up every week' }[b.every]}, and make ${again ? 'a copy before this version goes online' : 'the first copy now'}`, host, { name: `${name}-backup`, region: host.region, every: b.every, keepDays: b.keepDays, secretsOf: name });
       notes.push('Backup: the copies are encrypted with a recovery key that is on this computer. Save it somewhere else too: without it nobody can open them.');
     }
-    const place = { name, memoryMiB: k.memoryMiB, maxInstances: k.maxInstances, scaleToZero: k.scaleToZero, ...(isSite ? { singlePage: k.singlePage === true } : {}) };
+    const place = { name, memoryMiB: k.memoryMiB, maxInstances: k.maxInstances, scaleToZero: k.scaleToZero, ...(isSite ? { singlePage: k.singlePage === true } : {}), ...(isWorker ? { workers: true } : {}) };
     step('compute', 'deploy', `Deploy the ${isSite ? 'site' : 'app'} to ${this.#adapter(host.provider).name}${l ? ` in ${regionName(host.region)}` : ''}`, host, { ...place, region: host.region });
     if (l) {
       const cap = this.#adapter(host.provider).capabilities.find((x) => x.kind === 'compute' && x.service === host.service)!;
@@ -255,6 +271,13 @@ export class Engine {
       step('balancer', 'deploy', l.mode === 'spread' ? `Share the visitors between both copies at ${this.#adapter(c.provider).name}` : `Send visitors to the second copy when the first is down, at ${this.#adapter(c.provider).name}`, c, { name: `${name}-front`, region: c.region, mode: l.mode });
       notes.push('Two copies: the app has to keep its sessions in the database or in cookies, and files in the storage. What it writes to its own disk is only in one copy.');
       notes.push('Balancer: the app sees its public address in the header X-Forwarded-Host. A framework like Laravel has to trust that header, or its links lead past the balancer.');
+    }
+    if (worker) {
+      const { database: db, storage: files, migrations } = worker.parts; const rewind = d && this.#adapter(choices['database']!.provider).database?.rewind;
+      if (migrations.length > 0) notes.push(`Tables: the app brings ${migrations.length === 1 ? 'one table file' : `${migrations.length} table files`}. Those that the database has not seen run before the new version goes online.`);
+      if (d && !db) notes.push('The app names no database in its settings file. It finds this one as env.DB.');
+      if (s && !files) notes.push('The app names no place for files in its settings file. It finds this one as env.FILES.');
+      if (rewind) notes.push(`Going back: the database can be put back to any minute of the last ${rewind.days} days. That stays at the same company, so it is no copy for the day that the account is lost.`);
     }
     const settings = this.settings(project.id, input.environment);
     // Nothing is ever deleted by itself, so a smaller or another stack leaves things running. Say which.
@@ -444,6 +467,39 @@ export class Engine {
     };
     return this.#savePlan(body, v.last.blueprintId, v.last.version, this.#now());
   }
+  /** For a database that remembers every minute by itself: how far back it goes. null: this app has none like that. */
+  rewind(projectId: string, environment: string): { days: number; provider: string; from: string } | null {
+    const v = this.#rewindable(projectId, environment);
+    return v ? { days: v.days, provider: v.adapter.name, from: v.from.toISOString() } : null;
+  }
+  #rewindable(projectId: string, environment: string) {
+    if (!this.#db.prepare('SELECT 1 FROM projects WHERE id = ?').get(projectId)) throw new SkyrigError('RESOURCE_NOT_FOUND', 'There is no such project.');
+    const last = this.#latestDeployment(projectId, environment);
+    const step = last?.plan.steps.find((s) => s.id === 'database'); const app = last?.plan.steps.find((s) => s.id === 'compute');
+    // An app with copies at another company goes back to those, and an app elsewhere cannot use this database.
+    if (!last || !step || app?.spec['workers'] !== true) return undefined;
+    const have = this.#owned(projectId, 'database', String(app.spec['name'])); const adapter = this.#adapter(step.provider); const days = adapter.database?.rewind?.days;
+    if (!have || !days) return undefined;
+    const made = this.#db.prepare("SELECT min(s.updated_at) at FROM operation_steps s JOIN operations o ON o.id = s.operation_id JOIN plans p ON p.id = o.plan_id WHERE o.project_id = ? AND json_extract(p.body, '$.environment') = ? AND s.step_id = 'database' AND s.state = 'done'").get(projectId, environment) as { at: string | null };
+    return { last, step, app, have, adapter, days, from: new Date(Math.max(this.#now().getTime() - days * 86400_000, made.at ? Date.parse(made.at) : 0)) };
+  }
+  /** A plan that puts the living database back to one minute. It does nothing before the owner says yes. */
+  planRewind(actor: Actor, input: { projectId: string; environment: string; at: string }): Plan {
+    writer(actor);
+    const v = this.#rewindable(input.projectId, input.environment);
+    if (!v) throw new SkyrigError('RESOURCE_NOT_FOUND', 'The database of this app cannot go back in time by itself.');
+    const at = new Date(input.at);
+    if (Number.isNaN(at.getTime()) || at < v.from || at > this.#now()) throw new SkyrigError('VALIDATION_FAILED', `Choose a time between ${v.from.toISOString().slice(0, 16).replace('T', ' ')} UTC and now.`);
+    const { plan } = v.last; const when = `${at.toISOString().slice(0, 16).replace('T', ' ')} UTC`; const now = `${this.#now().toISOString().slice(0, 16).replace('T', ' ')} UTC`;
+    const step: Step = { ...v.step, id: 'restore', action: 'deploy', title: `Put the database back to ${when}`, dependsOn: [], spec: { name: String(v.app.spec['name']), region: 'global', database: v.have.result.nativeId, at: at.toISOString() } };
+    const body: PlanBody = {
+      ...plan, app: null, steps: [step], choices: {}, settings: this.settings(input.projectId, input.environment),
+      risks: [`Everything that was written to the database after ${when} goes away. You can come back to the data of now for ${v.days} days: choose ${now}.`, 'Visitors can see errors while this runs.',
+        'The app itself stays the version that is online now. If it needs a table that came later, deploy it again afterwards.', 'Files in the storage stay as they are.'],
+      needsApproval: [`Put the database of ${plan.projectName} back to ${when}`],
+    };
+    return this.#savePlan(body, v.last.blueprintId, v.last.version, this.#now());
+  }
   /** After a restart: goes on with everything that was cut short. */
   resume(): string[] {
     const rows = this.#db.prepare("SELECT id FROM operations WHERE state IN ('QUEUED','RUNNING','WAITING_PROVIDER','VERIFYING','CANCEL_REQUESTED')").all() as { id: string }[];
@@ -527,10 +583,18 @@ export class Engine {
     };
     if (step.id === 'compute' || step.id === 'second') {
       const { app, source: from } = plan;
-      const s = step.spec as unknown as ComputeSpec & { singlePage?: boolean };
+      const s = step.spec as unknown as ComputeSpec & { singlePage?: boolean; workers?: boolean };
       if (!('image' in from) && !app) throw new SkyrigError('INVALID_CONFIGURATION', 'This plan has no app in it.');
       if (s.singlePage !== undefined) {
         const d = await need(a, 'compute').deploy(ctx, { ...s, env: {}, secretEnv: {}, site: { files: () => siteFiles(app!.directory, app!.digest), singlePage: s.singlePage } });
+        return { kind: d.resource.kind, nativeId: d.resource.nativeId, url: d.url, revision: d.revision };
+      }
+      if (s.workers) {
+        const { database: db, storage: files, migrations, ...parts } = workerParts(app!.directory, app!.digest);
+        const [d1, r2] = [results.get('database')?.nativeId, results.get('storage')?.nativeId];
+        const d = await need(a, 'compute').deploy(ctx, { ...s, env: { APP_ENV: plan.environment }, secretEnv: await this.#ownSettings(plan), worker: {
+          ...parts, database: d1 ? { binding: db ?? 'DB', id: d1, migrations } : null, storage: r2 ? { binding: files ?? 'FILES', bucket: r2 } : null,
+        } });
         return { kind: d.resource.kind, nativeId: d.resource.nativeId, url: d.url, revision: d.revision };
       }
       // What Skyrig made comes last, so a pasted DB_HOST of the own computer never wins over the real one. The keys of the backup are not for the app.
@@ -556,6 +620,12 @@ export class Engine {
       await jobs.run(ctx, job.nativeId, { MODE: 'backup' });
       return { kind: job.kind, nativeId: job.nativeId };
     }
+    if (step.id === 'restore' && step.spec['at'] !== undefined) {
+      const rewind = need(a, 'database').rewind;
+      if (!rewind) throw new SkyrigError('CAPABILITY_UNSUPPORTED', `${a.name} cannot go back in time.`, { provider: a.id });
+      await rewind.to(ctx, String(step.spec['database']), String(step.spec['at']));
+      return { kind: 'restore', nativeId: String(step.spec['database']) };
+    }
     if (step.id === 'restore') {
       const last = this.#db.prepare("SELECT s.result FROM operation_steps s JOIN operations o ON o.id = s.operation_id JOIN plans p ON p.id = o.plan_id WHERE o.project_id = ? AND json_extract(p.body, '$.environment') = ? AND s.step_id = 'backup' AND s.state = 'done' ORDER BY o.created_at DESC LIMIT 1").get(plan.projectId, plan.environment) as { result: string } | undefined;
       if (!last) throw new SkyrigError('RESOURCE_NOT_FOUND', 'This app has no backup.');
@@ -567,7 +637,7 @@ export class Engine {
     const found: FoundResource | null = await service.find(ctx, step.spec as never);
     if (found && !startedBefore) throw new SkyrigError('RESOURCE_CONFLICT', `${a.name} already has something called ${found.name}. Skyrig does not touch it.`, { provider: a.id });
     const made: Created = found
-      ? { resource: found, secrets: await service.credentials(ctx, found.nativeId) }
+      ? { resource: found, secrets: step.spec['bound'] === true ? {} : await service.credentials(ctx, found.nativeId) }
       : await service.create(ctx, step.spec as never);
     const secrets = step.id === 'vault' ? { ...made.secrets, BACKUP_RECOVERY_KEY: randomBytes(30).toString('base64url') } : made.secrets;
     const out: Result = { kind: made.resource.kind, nativeId: made.resource.nativeId };

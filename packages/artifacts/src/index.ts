@@ -5,19 +5,21 @@ import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { SkyrigError } from '@skyrig/contracts';
 
+export * from './worker.ts';
+
 export interface Inspection { directory: string; digest: string; files: number; bytes: number; runtime: string; hasDockerfile: boolean; leftOut: string[] }
 export interface SiteFile { path: string; data: Buffer }
-interface Entry { path: string; data: Buffer; executable: boolean }
+export interface Entry { path: string; data: Buffer; executable: boolean }
 
 const MAX_BYTES = 100 * 1024 * 1024;
 const MAX_FILES = 20_000;
 /** Never leaves this computer, whatever the app says. */
 const SECRET = [/^\.env(\..+)?$/i, /\.(pem|key|p12|pfx|jks|keystore|kdbx)$/i, /^id_(rsa|dsa|ecdsa|ed25519)/i, /^\.(npmrc|netrc|pgpass|htpasswd)$/i, /^auth\.json$/i, /service[-_]?account.*\.json$/i, /credentials.*\.json$/i];
 const EXAMPLE = /^\.env\.(example|sample|dist)$/i;
-const SKIP = new Set(['.git', '.hg', '.svn', '.idea', '.vscode', '.ssh', '.aws', '.azure', '.gnupg', 'node_modules', '.DS_Store', 'Thumbs.db']);
-const MARKS: readonly (readonly [string, string])[] = [['composer.json', 'php'], ['index.php', 'php'], ['public/index.php', 'php'], ['package.json', 'node'], ['requirements.txt', 'python'], ['pyproject.toml', 'python'], ['go.mod', 'go'], ['index.html', 'static']];
+const SKIP = new Set(['.git', '.hg', '.svn', '.idea', '.vscode', '.ssh', '.aws', '.azure', '.gnupg', 'node_modules', '.wrangler', '.DS_Store', 'Thumbs.db']);
+const MARKS: readonly (readonly [string, string])[] = [['composer.json', 'php'], ['index.php', 'php'], ['public/index.php', 'php'], ['package.json', 'node'], ['requirements.txt', 'python'], ['pyproject.toml', 'python'], ['go.mod', 'go'], ['index.html', 'static'], ['wrangler.jsonc', 'workers'], ['wrangler.json', 'workers'], ['wrangler.toml', 'workers']];
 
-function collect(directory: string): { root: string; entries: Entry[]; leftOut: string[] } {
+export function collect(directory: string): { root: string; entries: Entry[]; leftOut: string[] } {
   const bad = (m: string) => new SkyrigError('VALIDATION_FAILED', m);
   if (!isAbsolute(directory)) throw bad('Please give the full path of the app.');
   let root: string;
@@ -50,7 +52,7 @@ function collect(directory: string): { root: string; entries: Entry[]; leftOut: 
   walk('');
   return { root, entries, leftOut };
 }
-function digestOf(entries: readonly Entry[]): string {
+export function digestOf(entries: readonly Entry[]): string {
   const h = createHash('sha256');
   for (const e of entries) h.update(`${e.path}\0${e.data.length}\0`).update(e.data);
   return h.digest('hex');

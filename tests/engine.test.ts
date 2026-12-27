@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -377,5 +377,61 @@ describe('a static site', () => {
     const p = plan({ directory: site }); expect(p.body.app).toMatchObject({ files: 1, directory: join(realpathSync.native(site), 'dist') });
     w.engine.approve(owner, p.id, p.hash); const id = w.engine.apply(agent, p.id, 'key-00000001'); await w.engine.idle();
     expect(w.engine.operation(id).state).toBe('SUCCEEDED'); expect(w.cloud.seenEnv).toEqual([{}]);
+  });
+});
+
+describe('an app at Cloudflare Workers alone', () => {
+  const code = 'export default { fetch: () => new Response("Hi") };';
+  const put = (files: Record<string, string>) => { const d = join(dir, 'app'); for (const [f, t] of Object.entries(files)) { mkdirSync(join(d, f, '..'), { recursive: true }); writeFileSync(join(d, f), t); } return d; };
+  const settings = `{ // written by hand
+    "main": "src/index.js", "vars": { "URL": "https://a.test/*x*/" }, "d1_databases": [{ "binding": "STORE", "database_name": "x", "database_id": "y", }], "r2_buckets": [{ "binding": "PICTURES" }], "kv_namespaces": [], }`;
+  const alone = { compute: { runtime: 'workers', preferredProviders: ['mock'] }, database: { engine: 'sqlite', preferredProviders: ['mock'] } };
+  const started = async (over: object = alone, o: Parameters<typeof world>[0] = {}) => {
+    const w = await world(o); const b = w.engine.saveBlueprint(owner, 'x', stack(over as Record<string, unknown>));
+    const plan = (directory: string) => w.engine.plan(agent, { projectId: w.projectId, blueprintId: b.id, environment: 'production', source: { directory } });
+    let n = 0; const run = async (p: ReturnType<typeof plan>) => { w.engine.approve(owner, p.id, p.hash); const id = w.engine.apply(agent, p.id, `key-0000000${++n}`); await w.engine.idle(); return w.engine.operation(id); };
+    return { ...w, plan, run };
+  };
+  it('goes online with its tables, database, files and settings', async () => {
+    const w = await started(); await w.engine.setSettings(owner, w.projectId, 'production', { API_KEY: 'a-secret-of-the-app' });
+    const p = w.plan(put({ 'wrangler.jsonc': settings, 'src/index.js': code, 'migrations/0002_b.sql': 'B', 'migrations/0001_a.sql': 'A', 'notes.txt': 'not sent' }));
+    expect(p.body.app).toMatchObject({ runtime: 'workers', files: 4 }); expect(p.body.risks.join()).toMatch(/2 table files.*last 7 days/s); expect(p.body.steps.map((s) => s.id)).toEqual(['database', 'storage', 'compute']);
+    expect((await w.run(p)).state).toBe('SUCCEEDED');
+    expect(w.cloud.workers[0]).toMatchObject({ main: 'index.js', vars: { URL: 'https://a.test/*x*/' }, database: { binding: 'STORE', migrations: [{ name: '0001_a.sql' }, { name: '0002_b.sql' }] }, storage: { binding: 'PICTURES' } });
+    expect(w.cloud.workers[0]!.modules.map((m) => m.path)).toEqual(['index.js']); expect(w.cloud.seenEnv).toEqual([{ APP_ENV: 'production', API_KEY: 'a-secret-of-the-app' }]);
+    writeFileSync(join(dir, 'app', 'notes.txt'), 'changed'); expect(w.plan(join(dir, 'app')).body.app!.digest).toBe(p.body.app!.digest);
+  });
+  it('puts its database back to a minute, only with a yes and only as far as it remembers', async () => {
+    let skip = 0; const w = await started(alone, { now: () => new Date(Date.now() + skip) }); expect(w.engine.rewind(w.projectId, 'production')).toBeNull();
+    await w.run(w.plan(put({ 'wrangler.jsonc': settings, 'src/index.js': code }))); skip = 3 * 86400_000;
+    const back = (days: number) => w.engine.planRewind(agent, { projectId: w.projectId, environment: 'production', at: new Date(Date.now() + skip - days * 86400_000).toISOString() });
+    expect(w.engine.rewind(w.projectId, 'production')).toMatchObject({ days: 7 }); expect(() => back(4)).toThrow(/Choose a time/); expect(() => back(-1)).toThrow(/Choose a time/);
+    const p = back(1); expect(w.cloud.rewinds).toEqual([]); expect(() => w.engine.apply(agent, p.id, 'key-00000099')).toThrow();
+    expect((await w.run(p)).state).toBe('SUCCEEDED'); expect(w.cloud.rewinds).toHaveLength(1); expect(w.cloud.workers).toHaveLength(1);
+    skip = 9 * 86400_000; expect(() => back(8)).toThrow(/Choose a time/); expect(w.engine.rewind(w.projectId, 'production')).not.toBeNull();
+    expect((await w.run(w.plan(join(dir, 'app')))).state).toBe('SUCCEEDED');
+  });
+  it('says what is missing and never sends half an app', async () => {
+    const w = await started(); const say = (files: Record<string, string>, what: RegExp) => { rmSync(join(dir, 'app'), { recursive: true, force: true }); expect(() => w.plan(put(files))).toThrow(what); };
+    const ts = { 'wrangler.json': '{"main":"src/index.ts"}', 'package.json': '{}', 'src/index.ts': 'export default {}' };
+    say({ 'package.json': '{}' }, /no wrangler\.jsonc/); say({ 'wrangler.toml': 'main = "x"' }, /not wrangler\.toml/); say(ts, /built first.*--outdir worker-build/);
+    say({ 'wrangler.jsonc': '{"main":"i.js","queues":{"producers":[{}]},"triggers":{"crons":["* * * * *"]}}', 'i.js': code }, /Queues, work by the clock/); say({ 'wrangler.jsonc': '{"main":"../other/i.js"}', 'i.js': code }, /outside its own folder/);
+    say({ 'wrangler.jsonc': '{"main":"i.js","assets":{"directory":"."}}', 'i.js': code }, /open to everybody/); say({ 'wrangler.jsonc': '{"main":"i.js",,}', 'i.js': code }, /cannot be read/);
+    say({ 'wrangler.jsonc': '{"main":"i.js"}', 'i.js': 'import { Hono } from "hono"' }, /built first/);
+    rmSync(join(dir, 'app'), { recursive: true }); const d = put({ ...ts, 'worker-build/index.js': code, 'worker-build/index.js.map': '{}', 'worker-build/README.md': 'x' }); const past = new Date(Date.now() - 60_000);
+    utimesSync(join(d, 'src/index.ts'), past, past); expect(w.plan(d).body.app).toMatchObject({ files: 2 });
+    utimesSync(join(d, 'worker-build/index.js'), new Date(past.getTime() - 60_000), new Date(past.getTime() - 60_000)); expect(() => w.plan(d)).toThrow(/src\/index\.ts was changed after the last build/);
+  });
+  it('follows the settings that a building tool wrote', async () => {
+    const w = await started(); const p = w.plan(put({ 'wrangler.jsonc': '{"main":"src/index.ts"}', 'package.json': '{}', '.wrangler/deploy/config.json': '{"configPath":"../../dist/server/wrangler.json"}', 'src/index.ts': 'x',
+      'dist/server/wrangler.json': '{"main":"index.js","no_bundle":true,"rules":[],"assets":{"directory":"../client"}}', 'dist/server/index.js': 'import "./assets/a.js"', 'dist/server/assets/a.js': '1', 'dist/client/index.html': 'Hi' }));
+    await w.run(p); expect(w.cloud.workers[0]).toMatchObject({ main: 'index.js', assets: { files: [{ path: 'index.html' }] } }); expect(w.cloud.workers[0]!.modules.map((m) => m.path).sort()).toEqual(['assets/a.js', 'index.js']);
+  });
+  it('does not mix its database with another kind, and does not lose data by a changed stack', async () => {
+    const w = await started(); await w.run(w.plan(put({ 'wrangler.jsonc': settings, 'src/index.js': code })));
+    expect(() => w.engine.saveBlueprint(owner, 'x', stack({ compute: { runtime: 'php', preferredProviders: ['mock'] }, database: { engine: 'sqlite', preferredProviders: ['mock'] } }))).toThrow();
+    expect(() => w.engine.saveBlueprint(owner, 'x', stack({ ...alone, database: { engine: 'mysql', preferredProviders: ['mock'] } }))).toThrow();
+    const none = w.engine.saveBlueprint(owner, 'x', { ...stack(), spec: { policies: {}, region: {}, compute: alone.compute } });
+    expect(() => w.engine.plan(agent, { projectId: w.projectId, blueprintId: none.id, environment: 'production', source: { directory: join(dir, 'app') } })).toThrow(/uses a database, and the stack has none/);
   });
 });

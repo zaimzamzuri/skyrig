@@ -75,6 +75,11 @@ export const StackBlueprint = z.strictObject({
     }).superRefine(needsProvider).optional(),
   }).superRefine((s, ctx) => {
     if (s.compute.runtime === 'static') for (const k of ['database', 'storage', 'balancer', 'backup'] as const) if (s[k]) ctx.addIssue({ code: 'custom', path: [k], message: 'a static site has no use for this' });
+    // D1 is only open to programs that run at Cloudflare, and those reach no other database here.
+    const worker = s.compute.runtime === 'workers';
+    if (s.database && worker !== (s.database.engine === 'sqlite')) ctx.addIssue({ code: 'custom', path: ['database', 'engine'], message: worker ? 'an app at Cloudflare Workers uses sqlite, the database D1' : 'sqlite (the database D1) works only with the runtime workers' });
+    if (worker && s.balancer) ctx.addIssue({ code: 'custom', path: ['balancer'], message: 'Cloudflare runs such an app close to every visitor already' });
+    if (worker && s.backup) ctx.addIssue({ code: 'custom', path: ['backup'], message: 'the database of such an app can go back to any minute of the last 7 days; a copy at another company is not made yet' });
     if (s.backup && !s.database && !s.storage) ctx.addIssue({ code: 'custom', path: ['backup'], message: 'there is no database and no storage to back up' });
   }),
 });

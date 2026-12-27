@@ -1,7 +1,7 @@
 import { StrictMode, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Setup, Stops, levelOf, wizard } from './setup.tsx';
-import { ApiError, api, useApi, type Backups, type Choice, type Deployment, type Meter, type Operation, type Plan, type Preset, type Project, type Provider, type Stack } from './api.ts';
+import { ApiError, api, useApi, type Backups, type Choice, type Deployment, type Meter, type Operation, type Plan, type Preset, type Project, type Provider, type Rewind, type Stack } from './api.ts';
 import './style.css';
 
 const ENDED = ['SUCCEEDED', 'FAILED', 'CANCELLED', 'PARTIAL_FAILURE'];
@@ -74,10 +74,22 @@ function AppSettings({ projectId, environment }: { projectId: string; environmen
 const KIND: Record<string, string> = { daily: 'By the clock', monthly: 'First of the month', 'before-restore': 'Before a backup was put back' };
 const EVERY: Record<string, string> = { '6-hours': 'every 6 hours', day: 'every night', week: 'every week' };
 const size = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1000))} KB`);
+/** For the field of the browser: the time of this computer, without a zone. */
+const local = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+function GoBack({ of, projectId, environment }: { of: Rewind; projectId: string; environment: string }) {
+  const { busy, error, act } = useAct(); const [at, setAt] = useState('');
+  const go2 = (e: FormEvent) => { e.preventDefault(); void act(async () => { const p = await api<Plan>(`/projects/${projectId}/restore-plan`, { environment, at: new Date(at).toISOString() }); go(`/plans/${p.id}`); }); };
+  return <section className="panel"><h2>Going back in time</h2><p className="soft">{of.provider} remembers every minute of this database for {of.days} days, back to {when(of.from)}. You see a plan before anything changes.</p>
+    <form className="row" onSubmit={go2}><label>Day and time<input type="datetime-local" value={at} min={local(new Date(Date.parse(of.from) + 60_000))} max={local(new Date())} onChange={(e) => setAt(e.target.value)} required /></label><button disabled={busy || !at}>Put the database back</button></form><Problem of={error} />
+    <div className="note">This stays at {of.provider}. It helps after a mistake, and not if the account itself is lost.</div></section>;
+}
 function BackupsOf({ projectId, environment }: { projectId: string; environment: string }) {
   const q = `environment=${encodeURIComponent(environment)}`; const { data: b, error, reload } = useApi<Backups | null>(`/projects/${projectId}/backups?${q}`); const { busy, error: failed, act } = useAct();
+  const { data: back, error: b2 } = useApi<Rewind | null>(`/projects/${projectId}/rewind?${q}`);
   const [key, setKey] = useState<string>(); const [all, setAll] = useState(false);
   if (b === undefined && !error) return null;
+  if (b === null && back) return <GoBack key={back.from} of={back} projectId={projectId} environment={environment} />;
+  if (b === null && back === undefined && !b2) return null;
   if (b === null) return <section className="panel"><h2>Backups</h2><p className="soft">This app has none. Level 4 of the guided setup adds encrypted copies at another company.</p><div><a className="button" href="#/setup">Add backups</a></div></section>;
   const card = b && key && `Recovery key for the backups of a Skyrig app\n\nKey:       ${key}\nBucket:    ${b.bucket}\nCompany:   ${b.provider}\n\nWithout this key nobody can open the backups. With it, they open without Skyrig too:\nhttps://github.com/zaimzamzuri/skyrig/blob/main/docs/GUIDE.md#open-a-backup-without-skyrig\n`;
   return <section className="panel"><div className="row between"><h2>Backups</h2>{b && <span className="row"><span className={`tag ${b.late ? 'bad' : 'good'}`}>{b.late ? 'The latest one is overdue' : 'Up to date'}</span><button onClick={reload}>Look again</button></span>}</div><Problem of={error ?? failed} />

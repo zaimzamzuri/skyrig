@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it } from 'vitest';
 import { backblaze } from '@skyrig/provider-backblaze';
 import { cloudflare } from '@skyrig/provider-cloudflare';
@@ -78,15 +79,21 @@ async function tidbApi() {
   return { ...a, clusters, users, adapter: tidb({ clustersUrl: a.url, iamUrl: a.url, sleep }), ctx: { accountId: 'pub', secret: 'pub:priv' } as Context, bad: 'pub:wrong' };
 }
 async function cloudflareApi() {
-  const buckets: any[] = []; const tokens: any[] = []; let values = 0; const scripts = new Map<string, any>(); const uploads: string[] = []; const o = { subdomain: 'mine' as string | null, noR2: false };
+  const buckets: any[] = []; const tokens: any[] = []; let values = 0; const scripts = new Map<string, any>(); const uploads: string[] = []; const d1: { uuid: string; name: string; hint?: string; db: DatabaseSync }[] = []; const rewinds: string[] = []; let asked: any; const o = { subdomain: 'mine' as string | null, noR2: false };
   const ok = (result: unknown): Reply => [200, { success: true, errors: [], messages: [], result }];
-  const a = await api(({ method, path, body, q }) => {
+  const a = await api(({ method, path, body, q, query }) => {
     if (q.headers.authorization !== 'Bearer cfut_goodtoken') return [401, { success: false, errors: [{ code: 1000, message: 'Invalid API Token' }], result: null }];
     if (path === '/accounts') return ok([{ id: 'acc1', name: 'Mine' }]);
     if (path === '/user/tokens/verify') return ok({ id: 't', status: 'active' });
     if (o.noR2 && path.includes('/r2/')) return [403, { success: false, errors: [{ code: 10000, message: 'Authentication error' }], result: null }];
     if (path === '/accounts/acc1/r2/buckets') { if (method !== 'POST') return ok({ buckets }); const b = { name: body.name, location: body.locationHint }; buckets.push(b); return ok(b); }
     if (path.startsWith('/accounts/acc1/r2/buckets/')) { buckets.splice(0); return ok({}); }
+    if (path === '/accounts/acc1/d1/database') { if (method !== 'POST') return ok(d1.filter((x) => !query.get('name') || x.name.includes(query.get('name')!)).map(({ uuid, name }) => ({ uuid, name }))); const x = { uuid: `d1-${d1.length + 1}`, name: body.name, hint: body.primary_location_hint, db: new DatabaseSync(':memory:') }; d1.push(x); return ok({ uuid: x.uuid, name: x.name }); }
+    const q1 = /^\/accounts\/acc1\/d1\/database\/([\w-]+)(\/.+)?$/.exec(path); const one = d1.find((x) => x.uuid === q1?.[1]);
+    if (one && q1![2] === '/query') { try { if (/^SELECT/.test(body.sql)) return ok([{ success: true, results: one.db.prepare(body.sql).all() }]); one.db.exec(`BEGIN;${body.sql}\n;COMMIT;`); return ok([{ success: true, results: [] }]); } catch (e) { try { one.db.exec('ROLLBACK'); } catch { /* none is open */ } return [400, { success: false, errors: [{ code: 7500, message: String((e as Error).message) }], result: null }]; } }
+    if (one && q1![2] === '/time_travel/restore') { rewinds.push(query.get('timestamp')!); return ok({ bookmark: 'x' }); }
+    if (one && method === 'DELETE') { d1.splice(d1.indexOf(one), 1); return ok(null); }
+    if (path === '/accounts/acc1/workers/observability/telemetry/query') { asked = body; return ok({ events: { events: [{ timestamp: 1_766_880_000_000, $metadata: { id: '1', message: 'GET /' } }, { timestamp: 1_766_880_001_000, $metadata: { id: '2', message: 'x', error: 'It broke' } }] } }); }
     if (path === '/accounts/acc1/tokens/permission_groups') return ok([{ id: 'g-read', name: 'Workers R2 Storage Bucket Item Read' }, { id: 'g-write', name: 'Workers R2 Storage Bucket Item Write' }]);
     if (path === '/accounts/acc1/tokens') { if (method !== 'POST') return ok(tokens.map(({ id, name }) => ({ id, name }))); const t = { id: `tok${tokens.length + 1}`, ...body, value: `value-${++values}` }; tokens.push(t); return ok(t); }
     if (path === '/accounts/acc1/workers/scripts') return ok([...scripts].map(([id, s]) => ({ id, tags: s.tags })));
@@ -100,7 +107,7 @@ async function cloudflareApi() {
     if (path.endsWith('/value')) return ok(`value-${++values}`);
     return [404, { success: false, errors: [{ code: 7003, message: 'No route' }], result: null }];
   });
-  return { ...a, buckets, tokens, scripts, uploads, o, adapter: cloudflare({ baseUrl: a.url, sleep }), ctx: { accountId: 'acc1', secret: 'cfut_goodtoken' } as Context, bad: 'cfut_badtoken1' };
+  return { ...a, buckets, tokens, scripts, uploads, o, d1, rewinds, asked: () => asked, adapter: cloudflare({ baseUrl: a.url, sleep }), ctx: { accountId: 'acc1', secret: 'cfut_goodtoken' } as Context, bad: 'cfut_badtoken1' };
 }
 
 describe.each([['Neon', neonApi, 'database'], ['TiDB Cloud', tidbApi, 'database'], ['Cloudflare', cloudflareApi, 'storage']] as const)('%s keeps the common promises', (_n, make, kind) => {
@@ -203,6 +210,43 @@ describe('Cloudflare: static sites and the balancer', () => {
     const w = await cloudflareApi();
     expect((await w.adapter.balancer!.deploy(w.ctx, { name: 'front', origins: ['https://a.test', 'https://b.test'], mode: 'spread' })).url).toBe('https://front.mine.workers.dev');
     expect(w.scripts.get('front').raw).toContain('https://b.test');
+  });
+});
+
+describe('Cloudflare: an app that lives there alone', () => {
+  const code = 'export default { async fetch(r, env) { return Response.json(await env.STORE.prepare("SELECT 1").all()); } }';
+  const app = (id: string, migrations: { name: string; sql: string }[], more = {}) => ({ name: 'shop', region: 'global', env: { APP_ENV: 'production' }, secretEnv: { API_KEY: 'typed', MODE: 'typed too' }, memoryMiB: 512, maxInstances: 1, scaleToZero: true, worker: {
+    main: 'index.js', modules: [{ path: 'index.js', type: 'application/javascript+module', data: Buffer.from(code) }], date: '2026-10-01', flags: ['nodejs_compat'], vars: { MODE: 'from the file', LIMITS: { a: 1 } }, assets: null,
+    database: { binding: 'STORE', id, migrations }, storage: { binding: 'FILES', bucket: 'shop' }, ...more } });
+  const tables = [{ name: '0001_people.sql', sql: "CREATE TABLE people (id INTEGER PRIMARY KEY, name TEXT);\nINSERT INTO people (name) VALUES ('Zoë; -- no comment')" }, { name: "0002_it's.sql", sql: 'ALTER TABLE people ADD COLUMN age INT; -- the end' }];
+  it('makes the tables once, and gives the app its database, files and settings by the names it uses', async () => {
+    const w = await cloudflareApi();
+    const { resource, secrets } = await w.adapter.database!.create(w.ctx, { name: 'shop', engine: 'sqlite', region: 'singapore' }); expect(secrets).toEqual({}); expect(w.d1[0]!.hint).toBe('apac');
+    const d = await w.adapter.compute!.deploy(w.ctx, app(resource.nativeId, tables)); expect(d.url).toBe('https://shop.mine.workers.dev');
+    await w.adapter.compute!.deploy(w.ctx, app(resource.nativeId, [...tables, { name: '0003_more.sql', sql: 'CREATE TABLE more (x INT);' }]));
+    expect(w.d1[0]!.db.prepare('SELECT name, age FROM people').all().map((x) => ({ ...x }))).toEqual([{ name: 'Zoë; -- no comment', age: null }]);
+    expect(w.d1[0]!.db.prepare('SELECT name FROM d1_migrations ORDER BY id').all().map((x) => x['name'])).toEqual(['0001_people.sql', "0002_it's.sql", '0003_more.sql']);
+    const raw: string = w.scripts.get('shop').raw; const sent = JSON.parse(/\{"compatibility_date".*\}/.exec(raw)![0]);
+    expect(sent).toMatchObject({ main_module: 'index.js', compatibility_date: '2026-10-01', compatibility_flags: ['nodejs_compat'], observability: { enabled: true }, tags: ['made-by-skyrig'] }); expect(sent.assets).toBeUndefined();
+    expect(sent.bindings).toEqual([{ type: 'd1', name: 'STORE', id: 'd1-1' }, { type: 'r2_bucket', name: 'FILES', bucket_name: 'shop' }, { type: 'secret_text', name: 'API_KEY', text: 'typed' }, { type: 'secret_text', name: 'MODE', text: 'typed too' }, { type: 'json', name: 'LIMITS', json: { a: 1 } }, { type: 'plain_text', name: 'APP_ENV', text: 'production' }]);
+    expect(raw).toContain(code);
+  });
+  it('leaves the app that is online alone when a table file is wrong, and nothing of that file stays', async () => {
+    const w = await cloudflareApi(); const { resource } = await w.adapter.database!.create(w.ctx, { name: 'shop', engine: 'sqlite', region: 'europe' });
+    await expect(w.adapter.compute!.deploy(w.ctx, app(resource.nativeId, [tables[0]!, { name: '0002_bad.sql', sql: 'CREATE TABLE half (x INT); CREATE TABEL y;' }]))).rejects.toMatchObject({ code: 'DEPLOYMENT_FAILED', message: expect.stringContaining('0002_bad.sql') });
+    expect(w.scripts.has('shop')).toBe(false); expect(w.d1[0]!.db.prepare("SELECT name FROM sqlite_master WHERE name = 'half'").all()).toEqual([]);
+  });
+  it('makes no key for files that the app reaches by itself, goes back in time, and reads the lines', async () => {
+    const w = await cloudflareApi();
+    expect((await w.adapter.storage!.create(w.ctx, { name: 'shop', region: 'singapore', bound: true })).secrets).toEqual({}); expect(w.tokens).toEqual([]);
+    const { resource } = await w.adapter.database!.create(w.ctx, { name: 'shop', engine: 'sqlite', region: 'tokyo' });
+    await w.adapter.database!.rewind!.to(w.ctx, resource.nativeId, '2026-12-27T10:00:00.000Z'); expect(w.rewinds).toEqual(['2026-12-27T10:00:00.000Z']);
+    expect((await w.adapter.compute!.logs(w.ctx, 'shop', 50)).map((x) => x.text)).toEqual(['GET /', 'It broke']); expect(w.asked()).toMatchObject({ view: 'events', limit: 50, parameters: { filters: [{ key: '$metadata.service', value: 'shop' }] } });
+  });
+  it('sends the open files of an app together with its program', async () => {
+    const w = await cloudflareApi(); const { resource } = await w.adapter.database!.create(w.ctx, { name: 'shop', engine: 'sqlite', region: 'tokyo' });
+    await w.adapter.compute!.deploy(w.ctx, app(resource.nativeId, [], { assets: { files: [{ path: 'app.css', data: Buffer.from('b{}') }], binding: 'ASSETS', config: { not_found_handling: 'single-page-application', run_worker_first: ['/api/*'] } } }));
+    const raw: string = w.scripts.get('shop').raw; expect(raw).toContain('"jwt":"receipt"'); expect(raw).toContain('"run_worker_first":["/api/*"]'); expect(raw).toContain('single-page-application'); expect(raw).toContain('{"type":"assets","name":"ASSETS"}');
   });
 });
 

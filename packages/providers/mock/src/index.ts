@@ -1,5 +1,5 @@
 import { SkyrigError } from '@skyrig/contracts';
-import type { Capability, Created, Deployed, FoundResource, ProviderAdapter } from '@skyrig/provider-sdk';
+import type { Capability, ComputeSpec, Created, Deployed, FoundResource, ProviderAdapter } from '@skyrig/provider-sdk';
 
 const cap = (service: string, kind: Capability['kind'], more: Partial<Capability> = {}): Capability => ({
   service, kind, classification: 'hard-limited-free', needsBilling: false, regions: ['singapore', 'us-east'], hiddenCosts: [],
@@ -13,6 +13,8 @@ export class MockCloud {
   readonly seenEnv: Record<string, string>[] = [];
   readonly seenJobs: { env: Record<string, string>; secretEnv: Record<string, string> }[] = [];
   readonly origins: string[][] = [];
+  readonly workers: NonNullable<ComputeSpec['worker']>[] = [];
+  readonly rewinds: string[] = [];
   readonly copies: { name: string; at: string; bytes: number }[] = [];
   /** Runs before a call; throw here to play a failure. */
   before: (call: string) => void | Promise<void> = () => undefined;
@@ -24,7 +26,7 @@ export class MockCloud {
   logLine = 'A line from the stand-in.';
 
   adapter(capabilities: Capability[] = [
-    cap('mock-sql', 'database', { engines: ['mysql', 'postgresql'] }), cap('mock-files', 'storage'), cap('mock-run', 'compute', { runtimes: ['php', 'node', 'python', 'go', 'docker', 'static'], regions: ['singapore', 'us-east', 'jakarta'], neighbours: { singapore: 'jakarta', 'us-east': 'singapore' } }),
+    cap('mock-sql', 'database', { engines: ['mysql', 'postgresql', 'sqlite'] }), cap('mock-files', 'storage'), cap('mock-run', 'compute', { runtimes: ['php', 'node', 'python', 'go', 'docker', 'static', 'workers'], regions: ['singapore', 'us-east', 'jakarta'], neighbours: { singapore: 'jakarta', 'us-east': 'singapore' } }),
     cap('mock-backup', 'backup'), cap('mock-front', 'balancer', { regions: ['global'] }),
   ]): ProviderAdapter {
     const act = async <T>(call: string, work: () => T): Promise<T> => {
@@ -61,10 +63,10 @@ export class MockCloud {
       }),
       inventory: () => act('inventory', () => ({ found: [...this.things.values()], unseen: [] })),
       quotas: () => act('quotas', () => []),
-      database: maker('database', (n) => ({ DB_HOST: `${n}.mock.invalid`, DB_PASSWORD: `mock-password-${n}` })),
+      database: { ...maker('database', (n) => ({ DB_HOST: `${n}.mock.invalid`, DB_PASSWORD: `mock-password-${n}` })), rewind: { days: 7, to: (_c, _id, at) => act('database.rewind', () => { this.rewinds.push(at); }) } },
       storage: maker('bucket', (n) => ({ S3_BUCKET: n, S3_SECRET_KEY: `mock-storage-key-${n}` })),
       compute: {
-        deploy: (_c, s) => act('app.deploy', () => { this.seenEnv.push({ ...s.env, ...s.secretEnv }); s.site?.files(); return { ...placed(s.name, s.region, this.things.has(`app/${s.name}`) && this.things.get(`app/${s.name}`)!.region !== s.region), image: s.image ?? 'mock/built:1' }; }),
+        deploy: (_c, s) => act('app.deploy', () => { this.seenEnv.push({ ...s.env, ...s.secretEnv }); s.site?.files(); if (s.worker) this.workers.push(s.worker); return { ...placed(s.name, s.region, this.things.has(`app/${s.name}`) && this.things.get(`app/${s.name}`)!.region !== s.region), image: s.image ?? 'mock/built:1' }; }),
         rollback: (_c, id, rev) => act('app.rollback', () => { const [, name, region] = id.split('/'); return { ...placed(name!, region ?? 'singapore', region !== undefined), revision: rev }; }),
         ...(this.alwaysHealthy ? { standInProbe: async () => ({ ok: true, note: 'stand-in' }) } : {}),
         logs: () => act('app.logs', () => [{ at: new Date(0).toISOString(), text: this.logLine }]),

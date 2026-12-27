@@ -29,13 +29,21 @@ export interface FoundResource { kind: string; nativeId: string; name: string; r
 export interface Created { resource: FoundResource; secrets: Record<string, string> }
 
 export interface DatabaseSpec { name: string; engine: DatabaseEngine; region: string }
-export interface BucketSpec { name: string; region: string }
+/** bound: the app reaches it without a key, because both are in the same account. */
+export interface BucketSpec { name: string; region: string; bound?: boolean }
 export interface ComputeSpec {
   name: string; region: string; image?: string; source?: { digest: string; hasDockerfile: boolean; pack: () => Promise<Uint8Array> };
   env: Record<string, string>; secretEnv: Record<string, string>;
   memoryMiB: number; maxInstances: number; scaleToZero: boolean;
   /** Only for static sites. */
   site?: { files: () => SiteFile[]; singlePage: boolean };
+  /** Only for apps at Cloudflare Workers. The names are those that the code of the app uses. */
+  worker?: WorkerSpec;
+}
+export interface WorkerSpec {
+  main: string; modules: { path: string; type: string; data: Uint8Array }[]; date: string | null; flags: string[]; vars: Record<string, unknown>;
+  assets: { files: SiteFile[]; binding: string | null; config: Record<string, unknown> } | null;
+  database: { binding: string; id: string; migrations: { name: string; sql: string }[] } | null; storage: { binding: string; bucket: string } | null;
 }
 export interface SiteFile { path: string; data: Uint8Array }
 /** image: what was really started, so that a second copy runs the very same thing. */
@@ -78,7 +86,11 @@ export interface Creator<S> {
   create(ctx: Context, spec: S): Promise<Created>;
   destroy(ctx: Context, nativeId: string): Promise<void>;
 }
-export interface DatabaseService extends Creator<DatabaseSpec> { credentials(ctx: Context, nativeId: string): Promise<Record<string, string>> }
+export interface DatabaseService extends Creator<DatabaseSpec> {
+  credentials(ctx: Context, nativeId: string): Promise<Record<string, string>>;
+  /** For databases that remember every minute by themselves. */
+  rewind?: { days: number; to(ctx: Context, nativeId: string, at: string): Promise<void> };
+}
 export interface StorageService extends Creator<BucketSpec> { credentials(ctx: Context, nativeId: string): Promise<Record<string, string>> }
 export interface ComputeService {
   deploy(ctx: Context, spec: ComputeSpec): Promise<Deployed>;

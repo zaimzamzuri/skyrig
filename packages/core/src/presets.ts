@@ -7,6 +7,7 @@ const files = '  storage:\n    preferredProviders: [cloudflare]\n';
 const backup = '  backup:\n    preferredProviders: [backblaze-b2]\n    every: day\n    keepDays: 30\n';
 export const PRESETS: readonly { id: string; title: string; about: string; manifest: string }[] = [
   { id: 'static-site', title: 'A static site', about: 'Finished pages at Cloudflare, free and without a payment method.', manifest: stack('static-site', '  compute:\n    runtime: static\n    preferredProviders: [cloudflare]\n').replace('free-tier-optimized', 'strict-zero') },
+  { id: 'cloudflare-only', title: 'JavaScript at Cloudflare alone', about: 'An app and its database in one account, free and without a payment method.', manifest: stack('cloudflare-only', '  compute:\n    runtime: workers\n    preferredProviders: [cloudflare]\n  database:\n    engine: sqlite\n    preferredProviders: [cloudflare]\n').replace('free-tier-optimized', 'strict-zero') },
   { id: 'php-mysql', title: 'PHP with MySQL and files', about: 'For LaunchX, Venturi and Laravel: Cloud Run, TiDB Cloud and Cloudflare R2.', manifest: stack('php-mysql', compute('php') + mysql + files) },
   { id: 'php-postgres', title: 'PHP with PostgreSQL', about: 'Cloud Run and Neon.', manifest: stack('php-postgres', compute('php') + postgres) },
   { id: 'node-postgres', title: 'Node.js with PostgreSQL', about: 'Cloud Run and Neon.', manifest: stack('node-postgres', compute('node') + postgres) },

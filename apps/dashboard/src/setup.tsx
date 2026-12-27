@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { Fragment, useState, type FormEvent, type ReactNode } from 'react';
 import { api, useApi, type Answers, type Level, type Levels, type Plan, type Project, type Provider, type Stack } from './api.ts';
 import { Cloud, Head, Problem, go, useAct } from './main.tsx';
 
@@ -29,7 +29,7 @@ function Load({ level }: { level: number }) {
 type Option = [value: string | number | boolean, title: string, about?: string];
 const ASK: Record<Exclude<keyof Answers, 'name'>, { title: string; of: Option[] }> = {
   singlePage: { title: 'What kind of site is it?', of: [[false, 'Normal pages', 'Each address has its own file.'], [true, 'One page that does everything', 'A built React, Vue or Svelte app with its own router.']] },
-  runtime: { title: 'What is the app made with?', of: [['php', 'PHP'], ['node', 'Node.js'], ['python', 'Python'], ['go', 'Go'], ['docker', 'A container']] },
+  runtime: { title: 'What is the app made with?', of: [['php', 'PHP'], ['node', 'Node.js'], ['python', 'Python'], ['go', 'Go'], ['docker', 'A container'], ['workers', 'JavaScript, at Cloudflare alone', 'One account for everything. No card needed.']] },
   engine: { title: 'Which database?', of: [['mysql', 'MySQL', 'At TiDB Cloud. No card needed.'], ['postgresql', 'PostgreSQL', 'At Neon. No card needed.']] },
   files: { title: 'Does the app keep files, like uploaded pictures?', of: [[false, 'No'], [true, 'Yes', 'At Cloudflare R2. It needs a payment method.']] },
   region: { title: 'Where are most of your visitors?', of: [['singapore', 'Southeast Asia', 'Singapore'], ['tokyo', 'Japan and Korea', 'Tokyo'], ['us-east', 'America, east'], ['us-west', 'America, west'], ['europe', 'Europe']] },
@@ -47,6 +47,7 @@ export function Setup() {
   const move = (x: Partial<Trip>) => { const n = { ...t, ...x }; setT(n); wizard.save(n); if (x.at !== undefined) scrollTo(0, 0); };
   if (!info.data || !projects.data || !stacks.data || !clouds.data) return <Problem of={info.error ?? projects.error ?? stacks.error ?? clouds.error} />;
   const level = info.data.levels.find((l) => l.id === t.level)!; const a: Answers = { ...info.data.answers, name: '', ...t.answers };
+  const alone = a.runtime === 'workers' ? level.workers : undefined; const asks = alone?.asks ?? level.asks;
   // Ready means: all clouds are connected. Going to the app needs that, and a saved setup may be older than a removed key.
   const open = (t.needs ?? []).filter((n) => !clouds.data!.some((p) => p.id === n && p.accounts.some((x) => x.status === 'connected')));
   const at = t.at === 3 && open.length > 0 ? 2 : t.at > 1 && !t.stackId ? 1 : t.at;
@@ -62,13 +63,13 @@ export function Setup() {
     const name = (v: string) => { const old = stacks.data!.find((s) => s.name === v); move({ answers: { ...t.answers, ...(old ? answersOf(old.manifest.spec) : {}), name: v }, stackId: undefined }); };
     const known = projects.data.some((p) => p.name === a.name); const was = stacks.data.find((s) => s.name === a.name);
     const save = (e: FormEvent) => { e.preventDefault(); void act(async () => {
-      const { name: n } = a; const use = Object.fromEntries([...level.asks, 'costMode' as const].map((k) => [k, a[k]]));
+      const { name: n } = a; const use = Object.fromEntries([...asks, 'costMode' as const].map((k) => [k, a[k]]));
       const r = await api<{ id: string; needs: string[] }>('/levels', { level: t.level, answers: { ...use, name: n }, practice: t.practice });
       stacks.reload(); move({ stackId: r.id, needs: r.needs, at: 2 });
     }); };
     return <>{stops}<Head title={`Level ${level.id}: ${level.title}`} text="The answers are saved as a stack that you can change later. Nothing is created in a cloud yet." /><form className="stack" onSubmit={save}>
       <section className="panel"><label>Name of the {level.id === 1 ? 'site' : 'app'}<input value={a.name} onChange={(e) => name(e.target.value)} list="known" placeholder="my-shop" required pattern="[a-z][a-z0-9\-]{0,23}" title="Small letters, digits and hyphens, at most 24" /><small>{known ? `You have this one already${was ? `, at level ${levelOf(was.manifest.spec)}` : ''}. It is changed to level ${level.id}.` : 'Small letters, digits and hyphens.'}</small></label><datalist id="known">{projects.data.map((p) => <option key={p.id} value={p.name} />)}</datalist></section>
-      {level.asks.map((k) => <fieldset key={k} className="panel"><legend>{ASK[k as 'runtime'].title}</legend><div className="cards tight">{ASK[k as 'runtime'].of.map(([v, title, about]) => <label key={String(v)} className="pick"><input type="radio" name={k} checked={a[k] === v} onChange={() => set(k, v)} /><span>{title}{about && <small>{about}</small>}</span></label>)}</div></fieldset>)}
+      {asks.map((k) => <Fragment key={k}><fieldset className="panel"><legend>{ASK[k as 'runtime'].title}</legend><div className="cards tight">{ASK[k as 'runtime'].of.map(([v, title, about]) => <label key={String(v)} className="pick"><input type="radio" name={k} checked={a[k] === v} onChange={() => set(k, v)} /><span>{title}{about && <small>{about}</small>}</span></label>)}</div></fieldset>{k === 'runtime' && alone && <div className="note" role="status">{alone.note}</div>}</Fragment>)}
       {info.data.practice && <section className="panel"><label className="pick"><input type="checkbox" checked={t.practice} onChange={(e) => move({ practice: e.target.checked, stackId: undefined })} /><span>Only practise<small>Uses the stand-in cloud. Nothing real is created.</small></span></label></section>}
       <Problem of={error} /><div className="row"><button className="go" disabled={busy}>Continue to the clouds</button></div></form></>;
   }
@@ -81,17 +82,17 @@ export function Setup() {
       <div className="row"><button className={open.length === 0 ? 'go' : ''} disabled={open.length > 0} onClick={() => move({ at: 3 })}>Continue to your app</button>{open.length > 0 && <span className="soft">You can close this window. The setup goes on from here.</span>}</div></>;
   }
 
-  const site = t.level === 1;
+  const site = t.level === 1; const js = !site && a.runtime === 'workers'; const folder = site || js || t.from === 'directory';
   const plan = (e: FormEvent) => { e.preventDefault(); void act(async () => {
     const projectId = projects.data!.find((p) => p.name === a.name)?.id ?? (await api<{ id: string }>('/projects', { name: a.name })).id;
     projects.reload();
     if (!site && settings.trim()) { await api(`/projects/${projectId}/settings`, { text: settings }); setSettings(''); }
-    const p = await api<Plan>('/plans', { projectId, blueprintId: t.stackId, source: { [site ? 'directory' : t.from]: t.place.trim() } });
+    const p = await api<Plan>('/plans', { projectId, blueprintId: t.stackId, source: { [site || js ? 'directory' : t.from]: t.place.trim() } });
     wizard.save({ ...t, planId: p.id }); go(`/plans/${p.id}`);
   }); };
   return <>{stops}<Head title={`Where is ${a.name}?`} text="First you see the plan. Nothing is created before you approve it." /><form className="form panel" onSubmit={plan}>
-    {!site && <label>The app is<select value={t.from} onChange={(e) => move({ from: e.target.value })}><option value="directory">a folder on this computer</option><option value="image">a ready container image</option></select></label>}
-    <label>{site || t.from === 'directory' ? 'Full path of the folder' : 'Image'}<input value={t.place} onChange={(e) => move({ place: e.target.value })} placeholder={site || t.from === 'directory' ? 'C:\\projects\\my-shop' : 'registry.example/my-shop:1.0'} required />{(site || t.from === 'directory') && <small>{site ? 'If the site has to be built, build it first. Skyrig finds the finished pages in dist, build, out, _site or public.' : 'Files with secrets, like .env, are never uploaded.'}</small>}</label>
+    {!site && !js && <label>The app is<select value={t.from} onChange={(e) => move({ from: e.target.value })}><option value="directory">a folder on this computer</option><option value="image">a ready container image</option></select></label>}
+    <label>{folder ? 'Full path of the folder' : 'Image'}<input value={t.place} onChange={(e) => move({ place: e.target.value })} placeholder={folder ? 'C:\\projects\\my-shop' : 'registry.example/my-shop:1.0'} required />{folder && <small>{js ? <>It needs a wrangler.jsonc. If it has to be built, run this in its folder first: <code>npx wrangler deploy --dry-run --outdir worker-build</code>. That publishes nothing.</> : site ? 'If the site has to be built, build it first. Skyrig finds the finished pages in dist, build, out, _site or public.' : 'Files with secrets, like .env, are never uploaded.'}</small>}</label>
     {!site && <label>Settings of the app, if it needs any<textarea style={{ minHeight: 120 }} value={settings} onChange={(e) => setSettings(e.target.value)} placeholder="APP_KEY=…" spellCheck={false} autoComplete="off" /><small>One in each line, like in a .env file. They go into the key store of this computer. {t.level >= 3 ? 'Skyrig adds the database by itself.' : ''}</small></label>}
     <Problem of={error} /><div><button className="go" disabled={busy}>{busy ? 'Working out the plan…' : 'Show the plan'}</button></div></form></>;
 }
