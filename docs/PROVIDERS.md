@@ -1,6 +1,6 @@
 # Providers and prices
 
-Read on 27 December 2026 from the pages below. Prices and free amounts change, so look there before you rely on them.
+Read on 27 and 28 December 2026 from the pages below. Prices and free amounts change, so look there before you rely on them.
 
 | | TiDB Cloud Starter | Neon | Google Cloud Run | Cloudflare R2 |
 |:---|:---|:---|:---|:---|
@@ -11,8 +11,21 @@ Read on 27 December 2026 from the pages below. Prices and free amounts change, s
 | Does Skyrig see the use? | no, the provider has no interface for it | yes | not yet | not yet |
 | Source | [plans](https://docs.pingcap.com/tidbcloud/select-cluster-tier/) | [pricing](https://neon.com/pricing) | [pricing](https://cloud.google.com/run/pricing) | [pricing](https://developers.cloudflare.com/r2/pricing/) |
 
+For a static site, the balancer and the backups:
+
+| | Cloudflare static site | Cloudflare balancer | Backblaze B2 | Google Cloud Scheduler and jobs |
+|:---|:---|:---|:---|:---|
+| Used for | finished pages | two copies behind one address | backups | making the backups by the clock |
+| Free | visits without a limit; 20,000 files of 25 MB each | 100,000 requests a day for the whole account | the first 10 GB | 3 clocks for each billing account; 240,000 vCPU-seconds and 450,000 GiB-seconds of jobs a month |
+| At the limit | does not apply | **visitors see an error** until midnight UTC | **bills** $6.95 per TB for 30 days, or stops at the cap you set | **bills**; a clock costs $0.10 a month |
+| Payment method | no | no | not to start | **billing account** |
+| Source | [static assets](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/) | [limits](https://developers.cloudflare.com/workers/platform/limits/) | [pricing](https://www.backblaze.com/cloud-storage/pricing) | [scheduler](https://cloud.google.com/scheduler/pricing), [jobs](https://cloud.google.com/run/pricing) |
+
 ## The small print
 
+- **Two copies are two apps for Google.** Both use the same free amount.
+- **Every request counts at the balancer**, also pictures and styles that the app sends itself.
+- **Set caps at Backblaze**, under *Caps & Alerts*, as soon as you add a payment method there.
 - **Google counts the free compute at the prices of its cheapest regions.** Singapore is dearer, so there it lasts for less.
 - **Google bills some things apart**: app images over 0.5 GB, more than 6 active secret versions, and traffic to the internet. Skyrig keeps a password's version when it did not change. It does not delete old app images yet.
 - **Cloudflare R2** costs $0.0185 per GB-month above the free part for new customers from 1 January 2027.
@@ -20,7 +33,7 @@ Read on 27 December 2026 from the pages below. Prices and free amounts change, s
 
 ## Regions
 
-Singapore, America (east and west) and Europe work for the app and both databases. A stack may allow another region if the wished one is missing, and the plan then says so.
+Singapore, America (east and west) and Europe work for the app and both databases. The app alone can also be in Tokyo. The second copy goes next door: Singapore and Jakarta, Tokyo and Osaka, both sides of America and Iowa, Belgium and the Netherlands. `secondRegion` in a stack names another one. A stack may allow another region if the wished one is missing, and the plan then says so.
 
 ## Adding a provider
 

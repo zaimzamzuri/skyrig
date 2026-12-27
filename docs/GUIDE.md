@@ -24,19 +24,30 @@ SKYRIG_STAND_IN=1 skyrig start
 
 The key of the stand-in is `try-skyrig`. In a stack, its name is `mock`.
 
-## 2. Answer six questions
+## 2. Choose a level
 
-*Set up Skyrig* asks what you build with, which database, whether the app keeps files, where your visitors are and how careful you are with money. The answers become your favourite stack.
+Open *Guided setup*. It leads you all the way: level, questions, clouds, your app, the plan, online. You can close the window in between.
+
+| Level | You get | Accounts |
+|:---|:---|:---|
+| **1. A static site** | Finished pages, close to every visitor | Cloudflare |
+| **2. An app** | A server that sleeps when nobody comes | Google |
+| **3. An app with a database** | MySQL or PostgreSQL, and a place for files if you want | Google, TiDB Cloud or Neon, Cloudflare for files |
+| **4. With offsite backup** | Encrypted copies at another company, by the clock | the same and Backblaze |
+| **5. A complete system** | Two copies in two regions behind one address, and the backup | the same and Cloudflare |
+
+Start small. To raise an app, open the setup again, choose the next level and give the same name. From level 3 on it keeps its database and files. Its address changes at level 2, because it moves from Cloudflare to Google, and at level 5, because the balancer stands in front.
 
 ## 3. Connect your clouds
 
-Open *Clouds*. Your favourite stack says which ones it needs. Paste keys only into this window, never into a chat with an agent.
+The setup asks for one after the other and shows the steps for each key. The page *Clouds* has them all. Paste keys only into this window, never into a chat with an agent.
 
 | Cloud | The key |
 |:---|:---|
 | **TiDB Cloud** | An [API key](https://docs.pingcap.com/api/tidb-cloud-api-overview/). Enter both halves with a colon between them: `public:private` |
 | **Neon** | A personal or organization [API key](https://neon.com/docs/manage/api-keys) |
-| **Cloudflare** | Switch R2 on first. Then make a [token](https://developers.cloudflare.com/fundamentals/api/get-started/create-token/) that may edit *Workers R2 Storage* and *Account API Tokens* |
+| **Cloudflare** | A [token](https://developers.cloudflare.com/fundamentals/api/get-started/create-token/) that may edit *Workers Scripts*, for a static site or the balancer. For files switch R2 on first, and let the token also edit *Workers R2 Storage* and *Account API Tokens*. The link in the window fills the rights in |
+| **Backblaze** | An [application key](https://secure.backblaze.com/app_keys.htm) for all buckets, with read and write. Enter both halves with a colon between them: `keyID:applicationKey` |
 | **Google Cloud** | A project of its own for Skyrig, with billing switched on and a budget alert. In it a service account, and its [key file](https://docs.cloud.google.com/iam/docs/keys-create-delete). Paste the whole file |
 
 The Google service account has to switch on services, build the app, keep its image and secrets, and run it. In a project that holds nothing else, the role *Owner* is the simple way. That is a lot of power, so really use a project of its own.
@@ -55,6 +66,7 @@ Skyrig finds out by itself whether a folder holds PHP, Node.js, Python or Go. Wi
 | `DB_CONNECTION`, `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD` | the database |
 | `MYSQL_ATTR_SSL_CA` | TiDB Cloud. It accepts only encrypted connections, so your app has to use this file |
 | `DB_SSLMODE`, `DATABASE_URL` | Neon |
+| `APP_URL` | the address of the balancer, only at level 5 |
 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_DEFAULT_REGION`, `AWS_BUCKET`, `AWS_ENDPOINT`, `AWS_USE_PATH_STYLE_ENDPOINT` | Cloudflare R2 |
 
 These are the names that Laravel uses. Everything else your app needs, like `APP_KEY`, goes under *Settings of the app*, one in each line. What Skyrig makes wins over a pasted value of the same name.
@@ -66,7 +78,44 @@ These are the names that Laravel uses. Everything else your app needs, like `APP
 - Skyrig does not change your database. Let the app bring its tables up to date when it starts.
 - The first visit after a quiet time takes longer, because the app was asleep.
 
-## 5. From the terminal
+## 5. Backups
+
+At level 4 and 5 the page of the app has a part called *Backups*.
+
+**First, save the recovery key.** Choose *Show the recovery key* and *Save it as a file*, and put that file somewhere else: in a password manager or on another device. If this computer is lost, it is the only way to open the copies.
+
+**To put one back**, choose *Put this one back*. You get a plan that says which data goes away, and nothing happens before you approve it. The data of that moment is saved first, so you can also come back. Visitors can see errors while it runs.
+
+What is saved: the whole database each time, and the files that are new. A file that the app deletes stays in the backup.
+
+### Open a backup without Skyrig
+
+You need [rclone](https://rclone.org), the recovery key and a key of your Backblaze account that may read. The file you saved names the bucket.
+
+```sh
+export RCLONE_CONFIG_OFF_TYPE=b2 RCLONE_CONFIG_OFF_ACCOUNT=<keyID> RCLONE_CONFIG_OFF_KEY=<applicationKey>
+export RCLONE_CONFIG_SAFE_TYPE=crypt RCLONE_CONFIG_SAFE_REMOTE=off:<bucket>
+export RCLONE_CONFIG_SAFE_FILENAME_ENCRYPTION=off RCLONE_CONFIG_SAFE_DIRECTORY_NAME_ENCRYPTION=false
+export RCLONE_CONFIG_SAFE_PASSWORD="$(rclone obscure '<recovery key>')"
+
+rclone lsf -R safe:db/                               # what there is
+rclone copy safe:db/daily/<name>.sql.gz .            # one copy of the database
+rclone copy safe:files/ ./files                      # the uploaded files
+```
+
+The copy is plain SQL, packed with gzip. `mysql` or `psql` can read it.
+
+## 6. Two copies
+
+At level 5 the app runs in two regions, and a balancer at Cloudflare stands in front. Three things have to be right in the app:
+
+- **Sessions** belong in the database or in cookies. The next click can reach the other copy.
+- **Uploaded files** belong in the storage. The disk of a copy is its own.
+- **The public address** arrives in the header `X-Forwarded-Host`. In Laravel, trust it in `bootstrap/app.php` with `$middleware->trustProxies(at: '*')`. Otherwise its links lead past the balancer.
+
+The database stays one. If it is down, both copies wait for it, and that is what the backup is for.
+
+## 7. From the terminal
 
 ```sh
 skyrig login                 # once; gives this terminal a key of its own
@@ -79,7 +128,7 @@ skyrig logs <deployment>
 
 `skyrig --help` lists the rest. `--json` before a command gives JSON.
 
-## 6. With a coding agent
+## 8. With a coding agent
 
 ```sh
 skyrig login
@@ -92,7 +141,9 @@ Paste what it prints into the MCP settings of your agent. Skyrig has to be runni
 
 **Work stopped part way.** What was made is kept. Open it under *Work* and choose *Go on from here*.
 
-**The new version is broken.** *Versions and logs* → *Go back to this one*. The database stays as it is now.
+**The new version is broken.** *Versions, backups and logs* → *Go back to this one*. The database stays as it is now.
+
+**The data is broken.** *Versions, backups and logs* → *Put this one back*. See [Backups](#5-backups).
 
 **Something is wrong and you want quiet.** *Stop all changes*, at the bottom of the menu. Nobody can change anything until you allow it again.
 

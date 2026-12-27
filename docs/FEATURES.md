@@ -2,6 +2,56 @@
 
 This list is the source for the README and the website. What was tested, and how, stands in [STATUS.md](STATUS.md).
 
+## The guided setup
+
+- **Five levels.** A static site, an app, an app with a database, one with offsite backup, and a complete system with two copies.
+- **Each says what it adds.** And what to know before you choose it, such as who wants a payment method.
+- **Only the questions that matter.** A static site is one question, a complete system is eight.
+- **One cloud after the other.** With the steps to make each key, and a link to the right page.
+- **The Cloudflare rights are filled in.** The link opens the token page with them. You only press the button.
+- **Raise an app later.** From level 1 to 5, one after another. From level 3 on it keeps its database and its files.
+- **Go away and come back.** The setup goes on where you left it.
+- **To practise.** With the stand-in cloud the whole way can be tried, and nothing is real.
+
+## Static sites
+
+- **Online at Cloudflare.** Finished pages, close to every visitor.
+- **No payment method.** Visits to a static site are free there, and they are not counted.
+- **It finds the finished pages.** In `dist`, `build`, `out`, `_site` or `public`. If the site still has to be built, it says so.
+- **React, Vue and Svelte.** An app with its own router works, because every address leads to its one page.
+- **Your own 404 page.** A `404.html` is used by itself.
+- **`_headers` and `_redirects`.** Both files steer the site, as Cloudflare describes them.
+- **Only what changed travels.** Files that Cloudflare has already are not sent again.
+- **Back to an earlier version.** One click, as with an app.
+
+## Two copies and a balancer
+
+- **The app runs twice.** In two regions, for example Singapore and Jakarta, from the same build.
+- **One address.** A small program at Cloudflare stands in front and passes visitors on.
+- **Share or keep in reserve.** Both copies work, or the second one only when the first is down.
+- **Around a copy that is down.** Visitors who only read are sent to the other one at once. The broken copy gets a rest of 30 seconds.
+- **No order arrives twice.** What a visitor sends is never repeated by itself.
+- **Both copies are checked.** A deployment counts only when each one answers, because a balancer would hide a broken one.
+- **Both go back together.** An earlier version returns in both regions, at the same address.
+- **The app knows its address.** It gets the public one as `APP_URL`, unless you set it yourself.
+- **Growing at busy times.** Up to 100 servers for each copy, one to begin with.
+
+## Offsite backup
+
+- **At another company.** The copies are at Backblaze B2, away from the app, its database and its files.
+- **By the clock.** Every 6 hours, every night or every week, also when your computer is off.
+- **Before every new version.** If that copy fails, the new version does not go online.
+- **Encrypted before it leaves.** With a key that only you have. Backblaze cannot read the copies.
+- **Read back and compared.** A copy counts only when it says the same as the database did.
+- **One moment for all tables.** Also when people order while it is saved.
+- **MySQL and PostgreSQL.** Both were saved, damaged and put back with real databases.
+- **Uploaded files too.** One that the app deletes stays in the backup.
+- **As long as you want.** From 7 days to a year. The first one of each month stays for a year.
+- **Put one back with your yes.** The plan says what goes away. The data of that moment is saved first.
+- **The backup cannot delete.** Its key can add and read. Old copies leave by the rules of the store.
+- **Overdue is shown.** If the clock did not make one, the page of the app says so.
+- **A recovery key to keep.** As a file for a safe place. With it, the copies open without Skyrig.
+
 ## Deploying apps
 
 - **From a folder.** Give the path of your app. Skyrig finds out by itself whether it is PHP, Node.js, Python or Go.
@@ -11,7 +61,7 @@ This list is the source for the README and the website. What was tested, and how
 - **Checked before it counts.** An app is reported as online only when its address answers without an error.
 - **Time to wake up.** A new app gets several tries before Skyrig calls it broken.
 - **Asleep when nobody comes.** An app with no visitors runs no copy, unless your stack says otherwise.
-- **One copy at most.** More run only if you raise the number, up to 100.
+- **One server at most.** More run only if you raise the number, up to 100.
 - **Memory to your taste.** From 128 MB to 32 GB for each copy, 512 MB to begin with.
 - **Several environments.** Production, preview or any short name, each with its own database, storage and settings.
 - **The same database next time.** A later deployment keeps using what the first one made.
@@ -61,6 +111,7 @@ This list is the source for the README and the website. What was tested, and how
 - **Free limits on one page.** The limit of every service, and at Neon also what is used and when it starts again. The others do not tell it yet.
 - **Not known is not zero.** A missing number is shown as missing.
 - **Old numbers do not count.** A reading older than six hours is treated as not known.
+- **What stays running is named.** If a new stack no longer uses a part, the plan says that it is still there.
 - **Warned at 85%.** The plan says how much of the free amount is used.
 - **Refused at 95%.** Nothing new is placed there.
 - **No spending limit at TiDB Cloud.** None is set, so the database stops at its free amount instead of billing.
@@ -69,8 +120,8 @@ This list is the source for the README and the website. What was tested, and how
 
 ## Stacks
 
-- **Six questions.** Language, database, files, place, money and a name. That is the setup.
-- **Five ready-made stacks.** PHP with MySQL and files, PHP, Node.js or Python with PostgreSQL, and any container.
+- **Made by the setup.** Your answers become a stack, and you can change it later.
+- **Seven ready-made stacks.** A static site, PHP with MySQL and files, PHP, Node.js or Python with PostgreSQL, any container, and a complete system.
 - **Your own in YAML.** Edit any stack as text, or bring one in JSON.
 - **A favourite.** It is used whenever you or your agent name none.
 - **Versions.** Saving under the same name makes a new version. Apps that are online do not change.
@@ -110,7 +161,7 @@ This list is the source for the README and the website. What was tested, and how
 - **What you planned is what travels.** If a file changes after the plan, the upload stops.
 - **Secrets are taken out.** Logs, messages and the record show `[hidden]` instead.
 - **Hands off.** An app, database or bucket that Skyrig did not make is never touched.
-- **It deletes nothing.** No app, no database and no bucket. You do that yourself at the provider.
+- **It deletes nothing.** No app, no database and no bucket. You do that yourself at the provider. Only old backups leave, after the days you chose.
 - **This computer only.** The window answers at `127.0.0.1`, and requests from other websites are refused.
 - **Wrong passphrase, wait.** After five wrong tries it pauses for a minute.
 - **Signed out after 12 hours.** Or earlier, with one click.
@@ -119,7 +170,7 @@ This list is the source for the README and the website. What was tested, and how
 
 - **For every agent that speaks MCP.** Claude Code, Cursor and others.
 - **15 tools.** Nine read, one plans, and five do work.
-- **None can approve.** Nor connect an account, go back a version, or lift the stop.
+- **None can approve.** Nor connect an account, go back a version, see a recovery key, or lift the stop.
 - **None shows a secret.** Keys and passwords never reach an agent.
 - **A link for you.** The agent gets the plan and the address where you approve it.
 - **Logs marked as foreign.** What an app wrote reaches the agent as data, with the note not to follow orders in it.
@@ -131,7 +182,7 @@ This list is the source for the README and the website. What was tested, and how
 - **The daily work.** Start, plan, apply, follow, read logs, stop and go on. Connecting a cloud and approving stay in the window.
 - **JSON for scripts.** Put `--json` before any command.
 - **It waits for the end.** `apply` follows the work and fails if the deployment does.
-- **A REST interface.** 33 calls on your own computer, described in OpenAPI.
+- **A REST interface.** 38 calls on your own computer, described in OpenAPI.
 - **A key for each program.** To plan and deploy, or only to read.
 - **A key for one project.** That program does not even learn that others exist.
 - **Switched off at once.** Each key by itself, at any time.
