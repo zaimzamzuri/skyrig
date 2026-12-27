@@ -38,10 +38,16 @@ elif [ "$kind" = pgsql ]; then
   export PGHOST="\${DB_HOST/-pooler./.}" PGPORT="$DB_PORT" PGUSER="$DB_USERNAME" PGPASSWORD="$DB_PASSWORD" PGDATABASE="$DB_DATABASE" PGSSLMODE="\${DB_SSLMODE:-prefer}"
 fi
 sql() { mysql --defaults-file=/tmp/my.cnf --default-character-set=utf8mb4 "$@" "$DB_DATABASE"; }
+mydump() { mysqldump --defaults-file=/tmp/my.cnf --default-character-set=utf8mb4 --no-tablespaces --set-gtid-purged=OFF --column-statistics=0 --skip-add-locks "$@"; }
 dump() {
   if [ "$kind" = mysql ]; then
     # Without autocommit=0 TiDB ends the snapshot at once, and an order could be saved without its items.
-    mysqldump --defaults-file=/tmp/my.cnf --init-command='SET autocommit=0' --default-character-set=utf8mb4 --single-transaction --quick --hex-blob --no-tablespaces --set-gtid-purged=OFF --column-statistics=0 --skip-add-locks "$DB_DATABASE"
+    # Views come on their own: after one was read, TiDB does not open its tables again in the same transaction.
+    local -a views=() skip=()
+    mapfile -t views < <(sql -N -B --raw -e "SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_TYPE = 'VIEW'")
+    for v in "\${views[@]}"; do skip+=("--ignore-table=$DB_DATABASE.$v"); done
+    mydump --init-command='SET autocommit=0' --single-transaction --quick --hex-blob "\${skip[@]}" "$DB_DATABASE"
+    if [ "\${#views[@]}" -gt 0 ]; then mydump --no-data --skip-lock-tables "$DB_DATABASE" "\${views[@]}"; fi
   else pg_dump --no-owner --no-privileges; fi
 }
 

@@ -10,8 +10,8 @@ node --input-type=module -e "import { BACKUP_IMAGE } from './packages/core/src/b
 docker build -q -t "$img" "$work" >/dev/null
 docker network create "$net" >/dev/null
 docker run -d --name "$net-store" --network "$net" --entrypoint /bin/bash "$img" -c 'mkdir -p /tmp/s/copies /tmp/s/uploads && echo picture-of-a-cat > /tmp/s/uploads/cat.txt && exec rclone serve s3 --addr :9000 /tmp/s' >/dev/null
-docker run -d --name "$net-tidb" --network "$net" pingcap/tidb:v8.5.4 >/dev/null
-docker run -d --name "$net-pg" --network "$net" -e POSTGRES_PASSWORD=pw -e POSTGRES_DB=app postgres:17-alpine >/dev/null
+docker run -d --quiet --name "$net-tidb" --network "$net" pingcap/tidb:v8.5.4 >/dev/null
+docker run -d --quiet --name "$net-pg" --network "$net" -e POSTGRES_PASSWORD=pw -e POSTGRES_DB=app postgres:17-alpine >/dev/null
 
 store=(-e BACKUP_TYPE=s3 -e RCLONE_CONFIG_OFF_TYPE=s3 -e RCLONE_CONFIG_OFF_PROVIDER=Rclone -e "RCLONE_CONFIG_OFF_ENDPOINT=http://$net-store:9000" -e RCLONE_CONFIG_OFF_ACCESS_KEY_ID=id -e RCLONE_CONFIG_OFF_SECRET_ACCESS_KEY=secretsecret
   -e BACKUP_BUCKET=copies -e BACKUP_RECOVERY_KEY=a-key-only-for-this-try
