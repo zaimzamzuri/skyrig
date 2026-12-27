@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -374,7 +374,7 @@ describe('a static site', () => {
     const b = w.engine.saveBlueprint(owner, 'x', { ...stack(), spec: { policies: {}, region: {}, compute: { runtime: 'static', preferredProviders: ['mock'] } } });
     const plan = (source: { directory: string } | { image: string }) => w.engine.plan(agent, { projectId: w.projectId, blueprintId: b.id, environment: 'production', source });
     expect(() => plan({ image: 'x' })).toThrow(/needs a folder/);
-    const p = plan({ directory: site }); expect(p.body.app).toMatchObject({ files: 1, directory: join(site, 'dist') });
+    const p = plan({ directory: site }); expect(p.body.app).toMatchObject({ files: 1, directory: join(realpathSync.native(site), 'dist') });
     w.engine.approve(owner, p.id, p.hash); const id = w.engine.apply(agent, p.id, 'key-00000001'); await w.engine.idle();
     expect(w.engine.operation(id).state).toBe('SUCCEEDED'); expect(w.cloud.seenEnv).toEqual([{}]);
   });
