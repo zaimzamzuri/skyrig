@@ -47,7 +47,7 @@ try() {
   docker run --rm --network "$net" "${store[@]}" "${db[@]}" "$img"
   copy="$(in_store 'cd /tmp/s/copies && ls -t db/daily/* | head -1')"; copy="${copy%.bin}"
   in_store 'ls /tmp/s/copies/db/monthly/ | grep -q .' || { echo "No copy for the month."; exit 1; }
-  if [ "$name" = mysql ]; then my -e 'SET FOREIGN_KEY_CHECKS=0; DROP TABLE people; CREATE TABLE people (x INT); CREATE TABLE later (x INT)'; else ps -c 'DROP TABLE people CASCADE' -c 'CREATE TABLE later (x INT)' >/dev/null; fi
+  if [ "$name" = mysql ]; then my -e 'SET FOREIGN_KEY_CHECKS=0; DROP TABLE people; CREATE TABLE people (id BIGINT PRIMARY KEY); CREATE TABLE later (x INT)'; else ps -c 'DROP TABLE people CASCADE' -c 'CREATE TABLE later (x INT)' >/dev/null; fi
   # A name that is no backup, and a wrong key: both have to stop before anything is changed.
   for bad in "-e BACKUP=db/daily/../../x" "-e BACKUP=$copy -e BACKUP_RECOVERY_KEY=wrong"; do
     # shellcheck disable=SC2086

@@ -43,11 +43,16 @@ dump() {
   if [ "$kind" = mysql ]; then
     # Without autocommit=0 TiDB ends the snapshot at once, and an order could be saved without its items.
     # Views come on their own: after one was read, TiDB does not open its tables again in the same transaction.
-    local -a views=() skip=()
+    local -a views=() skip=() good=(); local v tick; tick="$(printf '\140')"
     mapfile -t views < <(sql -N -B --raw -e "SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_TYPE = 'VIEW'")
-    for v in "\${views[@]}"; do skip+=("--ignore-table=$DB_DATABASE.$v"); done
+    for v in "\${views[@]}"; do
+      skip+=("--ignore-table=$DB_DATABASE.$v")
+      # A view whose table is gone cannot be saved. It must not stop the rest, least of all before damaged data is put right.
+      if sql -e "SHOW FIELDS FROM $tick\${v//$tick/$tick$tick}$tick" > /dev/null 2>&1; then good+=("$v"); else echo "The view $v does not work any more, so it is not saved." >&2; fi
+    done
+    sql -e 'SELECT 1' > /dev/null
     mydump --init-command='SET autocommit=0' --single-transaction --quick --hex-blob "\${skip[@]}" "$DB_DATABASE"
-    if [ "\${#views[@]}" -gt 0 ]; then mydump --no-data --skip-lock-tables "$DB_DATABASE" "\${views[@]}"; fi
+    if [ "\${#good[@]}" -gt 0 ]; then mydump --no-data --skip-lock-tables "$DB_DATABASE" "\${good[@]}"; fi
   else pg_dump --no-owner --no-privileges; fi
 }
 
