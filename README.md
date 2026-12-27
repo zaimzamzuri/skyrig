@@ -10,7 +10,7 @@
 
 </div>
 
-> **How free?** A website cannot cost you anything. Neither can a JavaScript app at Cloudflare alone, without uploaded files. An app at Google is free up to 2 million requests a month, and Google can bill what goes above. Skyrig says which one it is before you say yes.
+> **How free?** A website cannot cost you anything. Neither can a JavaScript or TypeScript app at Cloudflare alone, without uploaded files. An app at Google is free up to 2 million requests a month, and Google can bill what goes above. Skyrig says which one it is before you say yes.
 
 **On Windows**, one line in PowerShell:
 
@@ -52,7 +52,7 @@ These are photographs, not drawings. GitHub [builds each one the way the cloud d
 |:---|:---|:---|:---|
 | **Websites** | Portfolio, landing page, blog, documentation | Cloudflare | **No** |
 | **Front ends** | A built React, Vue, Svelte or Astro app | Cloudflare | **No** |
-| **Small apps in JavaScript** | Guestbook, form, API, bot answers, with SQLite | Cloudflare alone | **No** |
+| **Small apps in JavaScript or TypeScript** | Guestbook, form, API, bot answers, with SQLite | Cloudflare alone | **No** |
 | **Online shops** | Products, orders, customers, uploaded pictures | Google, TiDB Cloud or Neon | Free amount, then Google can bill |
 | **SaaS and member areas** | Sign-in, plans, dashboards, an admin side | Google, TiDB Cloud or Neon | Free amount, then Google can bill |
 | **Bookings and forms** | Appointments, tables, sign-ups for an event | Google and Neon | Free amount, then Google can bill |
@@ -69,7 +69,9 @@ These are photographs, not drawings. GitHub [builds each one the way the cloud d
 - **A second copy in another region** behind a load balancer, when it has to stay up
 - **Nothing between you and your app.** Your computer can be off, and if you remove Skyrig, everything stays online
 
-**What it is not for:** WordPress, because the free server forgets what a program writes to its own disk. Game, mail and voice servers. Work that runs all night. And your own domain is connected in the console of the cloud, not in Skyrig yet.
+**What it is not for:** WordPress, because the free server forgets what a program writes to its own disk. Game, mail and voice servers. Work that runs all night.
+
+**Your own domain**, like `my-shop.com`, is not automatic yet. Your app gets a free address with HTTPS. To use your own name, you connect it yourself on the website of Google or Cloudflare.
 
 <br>
 
@@ -80,15 +82,15 @@ These are photographs, not drawings. GitHub [builds each one the way the cloud d
 | Language | Skyrig knows | Database |
 |:---|:---|:---|
 | **PHP** | Laravel ✓, Symfony ✓, Slim ✓, plain PHP ✓ | MySQL, PostgreSQL |
-| **Node.js** | Next.js ✓, Nuxt ✓, SvelteKit ✓, NestJS ✓, Express ✓, and any app with `npm start` | MySQL, PostgreSQL, SQLite |
+| **JavaScript, TypeScript** | Next.js ✓, Nuxt ✓, SvelteKit ✓, NestJS ✓, Express ✓, and any app with `npm start` | MySQL, PostgreSQL, SQLite |
 | **Python** | Django ✓, FastAPI ✓, Flask, and any app with a `main.py` | MySQL, PostgreSQL, SQLite |
 | **Ruby** | Ruby on Rails ✓, Sinatra ✓ | MySQL, PostgreSQL |
 | **Java** | Spring Boot ✓, and what Maven or Gradle builds | MySQL, PostgreSQL |
-| **.NET** | ASP.NET Core ✓ | MySQL, PostgreSQL |
+| **C#, .NET** | ASP.NET Core ✓ | MySQL, PostgreSQL |
 | **Go** | every app that listens on `PORT` ✓ | MySQL, PostgreSQL, SQLite |
-| **JavaScript at Cloudflare** | Hono ✓, and other apps for Workers | SQLite |
+| **JavaScript, TypeScript, all at Cloudflare** | Hono ✓, and other apps for Workers | SQLite |
 | **Finished pages** | HTML ✓, React, Vue, Svelte, Astro, Next.js, Gatsby, Hugo, Jekyll, Eleventy, Docusaurus | none |
-| **Anything else** | your own `Dockerfile` | MySQL, PostgreSQL, SQLite |
+| **Any other language** | Rust, Deno, Bun and others, with your own `Dockerfile` | MySQL, PostgreSQL, SQLite |
 
 **MySQL** is made at TiDB Cloud, **PostgreSQL** at Neon, and **SQLite** at Turso or Cloudflare. Do you use **MongoDB or Redis**? Skyrig does not make those yet: make one at its own provider, and paste its address into the settings of your app.
 
@@ -192,7 +194,7 @@ The guided setup asks how much you need, and then only what that level needs. It
 
 <p align="center"><sub>The guided setup. Each level says what it adds, and what to know before you choose it.</sub></p>
 
-### JavaScript? Then Cloudflare alone is enough
+### JavaScript or TypeScript? Then Cloudflare alone is enough
 
 An app in JavaScript or TypeScript can live in **one Cloudflare account**: the app on Workers, its database on D1, its files on R2. From level 2 on the setup offers it, and asks less.
 
@@ -353,8 +355,8 @@ Mind: Cloudflare, files: Use above the free amount is billed by the provider.
 Mind: Cloudflare, files: R2 has to be switched on with a payment method. Above 10 GB a month, storage costs $0.0185 per GB-month for new customers from 1 January 2027.
 …
 
-Approve it at http://127.0.0.1:8787/#/plans/37041fe4…
-Then run: skyrig apply 37041fe4…
+Approve it at http://127.0.0.1:8787/#/plans/aac22c17…
+Then run: skyrig apply aac22c17…
 ```
 
 | Command | What it does |
@@ -816,7 +818,7 @@ Yes, by Google, Cloudflare R2 or Backblaze, if your app uses more than the free 
 <details>
 <summary><b>Why does a whole app need Google?</b></summary>
 
-A static site does not. An app in JavaScript can live at Cloudflare alone, without one too. For every other language Google Cloud Run is the only server that Skyrig knows today. It needs a billing account even when you stay inside the free part.
+A static site does not. An app in JavaScript or TypeScript can live at Cloudflare alone, without one too. For every other language Google Cloud Run is the only server that Skyrig knows today. It needs a billing account even when you stay inside the free part.
 
 </details>
 
@@ -844,7 +846,7 @@ Laravel was built the way Google builds it, started with a real MySQL and opened
 <details>
 <summary><b>Can I use my own domain?</b></summary>
 
-Not from inside Skyrig yet. Google gives every app an address with HTTPS, and you can connect a domain in its console.
+Yes, but Skyrig does not do that part for you yet. Your app first gets a free address with HTTPS. To use a name like my-shop.com, you connect it yourself on the website of Google or Cloudflare. Google offers that in some regions only, and calls it a preview.
 
 </details>
 

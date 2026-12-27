@@ -35,10 +35,10 @@ export const LEVELS: readonly Level[] = [
     names: ['HTML', 'React', 'Vue', 'Svelte', 'Astro', 'Hugo'],
     adds: ['Online at Cloudflare, close to every visitor', 'Visits are free and not counted', 'Going back to an earlier version'],
     mind: ['One account, and no payment method', 'It runs no PHP and has no database'], asks: ['singlePage'] },
-  { id: 2, title: 'An app', grade: 'Easy', about: 'A program that answers visitors, in PHP, Node.js, Python, Ruby, Java, .NET, Go or a container. JavaScript can also live at Cloudflare alone.',
-    names: ['Laravel', 'Next.js', 'Django', 'Rails', 'Spring Boot', 'Go', 'Docker'],
+  { id: 2, title: 'An app', grade: 'Easy', about: 'A program that answers visitors, in JavaScript, TypeScript, PHP, Python, Ruby, Java, C#, Go or any other language in a container.',
+    names: ['Next.js', 'Laravel', 'Django', 'Rails', 'Spring Boot', '.NET', 'Go', 'Docker'],
     adds: ['A server that sleeps when nobody comes', 'Settings and passwords in a secret store', 'The latest lines of the app'],
-    mind: ['Google needs a billing account, even for the free amount. JavaScript at Cloudflare needs none', 'What the app writes to its own disk is gone after a restart'], asks: ['runtime', 'region'],
+    mind: ['Google needs a billing account, even for the free amount. JavaScript and TypeScript, all at Cloudflare, need none', 'What the app writes to its own disk is gone after a restart'], asks: ['runtime', 'region'],
     workers: { asks: ['runtime'], note: 'One account, no payment method, and close to every visitor. The free plan answers 100,000 requests a day. Above that visitors see an error until midnight UTC.' } },
   { id: 3, title: 'An app with a database', grade: 'Medium', about: 'Shops, SaaS and everything that remembers its users.',
     names: ['MySQL', 'PostgreSQL', 'SQLite', 'File storage'],
@@ -65,9 +65,9 @@ export const DATABASES = [
 ] as const;
 /** Why a database cannot be chosen here, in words for the person who looks for it. Nothing means: it can. */
 export function whyNot(level: number, runtime: string, engine: string): string | undefined {
-  if (runtime === 'workers') return engine === 'sqlite' ? undefined : 'Not at Cloudflare alone. Choose Node.js to use it.';
+  if (runtime === 'workers') return engine === 'sqlite' ? undefined : 'Not when all is at Cloudflare. Choose Next.js, Express or another one at Google to use it.';
   if (engine !== 'sqlite') return undefined;
-  if (!SQLITE_RUNTIMES.includes(runtime)) return 'SQLite works with Node.js, Python, Go or a container here. Choose MySQL or PostgreSQL for this language.';
+  if (!SQLITE_RUNTIMES.includes(runtime)) return 'SQLite works with JavaScript, TypeScript, Python, Go or a container here. Choose MySQL or PostgreSQL for this language.';
   return level > 3 ? 'Skyrig cannot make offsite backups of SQLite yet. Choose MySQL or PostgreSQL, or stay at level 3.' : undefined;
 }
 

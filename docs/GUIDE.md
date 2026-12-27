@@ -108,7 +108,7 @@ So that Google starts the app the right way, Skyrig puts up to four small files 
 
 ### An app at Cloudflare alone
 
-For apps in JavaScript or TypeScript that are made for Cloudflare Workers. Choose level 2 or higher, and then *JavaScript, at Cloudflare alone*.
+For apps in JavaScript or TypeScript that are made for Cloudflare Workers. Choose level 2 or higher, and then *Hono* or *Any app for Cloudflare Workers*.
 
 1. The folder needs a `wrangler.jsonc`. Skyrig reads from it where the program starts, the open files, and the names of the database and the storage. The IDs in it do not matter: Skyrig makes its own.
 
