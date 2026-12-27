@@ -41,7 +41,7 @@ jobs:
       - name: Get the build tool of the buildpacks, and typefaces for the pictures
         run: |
           curl -fsSL https://github.com/buildpacks/pack/releases/download/v0.41.0/pack-v0.41.0-linux.tgz | sudo tar -xz -C /usr/local/bin pack
-          sudo apt-get install -y --no-install-recommends fonts-inter fonts-lato fonts-montserrat fonts-open-sans fonts-jetbrains-mono fonts-ebgaramond fonts-playfair-display > /dev/null
+          sudo apt-get install -y --no-install-recommends fonts-inter fonts-lato fonts-montserrat fonts-open-sans fonts-jetbrains-mono fonts-ebgaramond > /dev/null
       - name: Build it and start it
         if: matrix.db
         run: bash scripts/try-app.sh 'examples/${{ matrix.id }}' '${{ matrix.runtime }}' '${{ matrix.framework }}' '${{ matrix.db }}' '${{ matrix.text }}'
