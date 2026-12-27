@@ -24,7 +24,7 @@ const workers: Capability = {
   docs: 'https://developers.cloudflare.com/workers/platform/limits/', verifiedOn: '2026-12-28',
 };
 const d1: Capability = {
-  service: 'cloudflare-d1', kind: 'database', classification: 'hard-limited-free', needsBilling: false, regions: Object.keys(HINTS), engines: ['sqlite'], hiddenCosts: [],
+  service: 'cloudflare-d1', kind: 'database', only: 'workers', classification: 'hard-limited-free', needsBilling: false, regions: Object.keys(HINTS), engines: ['sqlite'], hiddenCosts: [],
   notes: ['The free plan reads 5 million rows and writes 100,000 rows a day, and one database holds up to 500 MB. Above that the database answers with an error until midnight UTC.'],
   docs: 'https://developers.cloudflare.com/d1/platform/pricing/', verifiedOn: '2026-12-28',
 };

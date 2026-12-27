@@ -5,7 +5,9 @@ import type { Capability, ProviderAdapter, ServiceKind } from '@skyrig/provider-
 export interface Candidate { accountId: string; adapter: ProviderAdapter; capability: Capability; connected: boolean; billing: string; quotas: readonly QuotaObservation[] }
 export interface Need {
   kind: ServiceKind; strategy: 'fixed' | 'preferred' | 'automatic'; preferred: readonly string[];
-  engine?: string; runtime?: string; region: string; allowOtherRegion: boolean;
+  engine?: string; runtime?: string;
+  /** What the app itself runs on. */
+  app?: string; region: string; allowOtherRegion: boolean;
   /** Providers that carry a part of the app already. A backup belongs somewhere else. */
   notAt?: readonly string[];
 }
@@ -29,6 +31,7 @@ export function choose(n: Need, all: readonly Candidate[], policies: StackBluepr
     if (!c.connected) { out('Its account is not connected.'); continue; }
     if (n.engine && !cap.engines?.includes(n.engine as never)) { out(`It has no ${n.engine} database.`); continue; }
     if (n.runtime && !cap.runtimes?.includes(n.runtime)) { out(`It cannot run ${n.runtime}.`); continue; }
+    if (cap.only && n.app !== cap.only) { out('Only apps at the same company can reach it.'); continue; }
     const near = cap.regions.includes(n.region) || cap.regions.includes('global');
     if (!near && !(n.allowOtherRegion && cap.regions.length > 0)) { out(`It is not offered in ${n.region}.`); continue; }
     if (cap.needsBilling && c.billing === 'inactive') { out('Billing has to be switched on in this account first.'); continue; }

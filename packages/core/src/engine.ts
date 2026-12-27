@@ -6,6 +6,7 @@ import type { Redactor } from '@skyrig/logging';
 import type { Store } from '@skyrig/persistence';
 import { need, type BackupSpec, type ComputeSpec, type Context, type Created, type FoundResource, type ProviderAdapter, type StoredBackup } from '@skyrig/provider-sdk';
 import { BACKUP_IMAGE } from './backup-image.ts';
+import { connectionFor } from './connect.ts';
 import { canonical, hashOf } from './hash.ts';
 import { choose, type Candidate, type Choice, type Need } from './select.ts';
 
@@ -220,7 +221,7 @@ export class Engine {
     }
     const now = this.#now();
     const candidates = this.#candidates();
-    const base = { region: spec.region.preferred, allowOtherRegion: spec.region.allowAlternative };
+    const base = { app: spec.compute.runtime, region: spec.region.preferred, allowOtherRegion: spec.region.allowAlternative };
     const name = `${project.name}-${input.environment}-${project.id.slice(0, 6)}`;
     const choices: Record<string, Choice> = {};
     const steps: Step[] = [];
@@ -271,6 +272,12 @@ export class Engine {
       step('balancer', 'deploy', l.mode === 'spread' ? `Share the visitors between both copies at ${this.#adapter(c.provider).name}` : `Send visitors to the second copy when the first is down, at ${this.#adapter(c.provider).name}`, c, { name: `${name}-front`, region: c.region, mode: l.mode });
       notes.push('Two copies: the app has to keep its sessions in the database or in cookies, and files in the storage. What it writes to its own disk is only in one copy.');
       notes.push('Balancer: the app sees its public address in the header X-Forwarded-Host. A framework like Laravel has to trust that header, or its links lead past the balancer.');
+    }
+    if (app && !isSite && !worker) {
+      if (app.framework) notes.push(`Recognised: ${app.framework}.`);
+      notes.push(...(app.notes ?? []));
+      const names = this.settings(project.id, input.environment).names; const open = (app.needs ?? []).filter((x) => !names.includes(x));
+      if (open.length > 0) notes.push(`${app.framework ?? 'The app'} needs the setting ${open.join(' and ')}, and it is not there yet. Add it to the settings of the app, or it may not start.`);
     }
     if (worker) {
       const { database: db, storage: files, migrations } = worker.parts; const rewind = d && this.#adapter(choices['database']!.provider).database?.rewind;
@@ -598,7 +605,9 @@ export class Engine {
         return { kind: d.resource.kind, nativeId: d.resource.nativeId, url: d.url, revision: d.revision };
       }
       // What Skyrig made comes last, so a pasted DB_HOST of the own computer never wins over the real one. The keys of the backup are not for the app.
-      const secretEnv = { ...await this.#ownSettings(plan), ...await secretsOf('database', 'storage') };
+      const made = await secretsOf('database', 'storage');
+      const secretEnv = { ...await this.#ownSettings(plan), ...made, ...connectionFor(app?.runtime, app?.framework, made) };
+      for (const v of Object.values(secretEnv)) this.#o.redactor.learn(v);
       const front = plan.steps.find((x) => x.id === 'balancer');
       const env: Record<string, string> = { APP_ENV: plan.environment };
       if (front && !secretEnv['APP_URL']) env['APP_URL'] = await need(this.#adapter(front.provider), 'balancer').address(await this.#context(front.accountId, signal), String(front.spec['name']));

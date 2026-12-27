@@ -1,9 +1,9 @@
 import { Fragment, useState, type FormEvent, type ReactNode } from 'react';
-import { api, useApi, type Answers, type Level, type Levels, type Plan, type Project, type Provider, type Stack } from './api.ts';
+import { api, useApi, type Answers, type Framework, type Level, type Levels, type Plan, type Project, type Provider, type Stack } from './api.ts';
 import { Cloud, Head, Problem, go, useAct } from './main.tsx';
 
 /** Where somebody is in the setup. It survives closing the window, and it never holds a key or a setting. */
-export interface Trip { level: number; at: number; answers: Partial<Answers>; practice: boolean; stackId?: string | undefined; needs?: string[] | undefined; from: string; place: string; planId?: string | undefined }
+export interface Trip { level: number; at: number; answers: Partial<Answers>; framework?: string | undefined; practice: boolean; stackId?: string | undefined; needs?: string[] | undefined; from: string; place: string; planId?: string | undefined }
 const KEY = 'skyrig-wizard';
 export const wizard = {
   load: (): Trip | undefined => { try { return JSON.parse(localStorage.getItem(KEY) ?? 'null') as Trip ?? undefined; } catch { return undefined; } },
@@ -29,8 +29,8 @@ function Load({ level }: { level: number }) {
 type Option = [value: string | number | boolean, title: string, about?: string];
 const ASK: Record<Exclude<keyof Answers, 'name'>, { title: string; of: Option[] }> = {
   singlePage: { title: 'What kind of site is it?', of: [[false, 'Normal pages', 'Each address has its own file.'], [true, 'One page that does everything', 'A built React, Vue or Svelte app with its own router.']] },
-  runtime: { title: 'What is the app made with?', of: [['php', 'PHP'], ['node', 'Node.js'], ['python', 'Python'], ['go', 'Go'], ['docker', 'A container'], ['workers', 'JavaScript, at Cloudflare alone', 'One account for everything. Only files need a card.']] },
-  engine: { title: 'Which database?', of: [['mysql', 'MySQL', 'At TiDB Cloud. No card needed.'], ['postgresql', 'PostgreSQL', 'At Neon. No card needed.']] },
+  runtime: { title: 'What is the app made with?', of: [] },
+  engine: { title: 'Which database?', of: [['mysql', 'MySQL', 'At TiDB Cloud. No card needed.'], ['postgresql', 'PostgreSQL', 'At Neon. No card needed.'], ['sqlite', 'SQLite', 'At Turso. No card needed. No offsite backup yet.']] },
   files: { title: 'Does the app keep files, like uploaded pictures?', of: [[false, 'No'], [true, 'Yes', 'At Cloudflare R2. It needs a payment method.']] },
   region: { title: 'Where are most of your visitors?', of: [['singapore', 'Southeast Asia', 'Singapore'], ['tokyo', 'Japan and Korea', 'Tokyo'], ['us-east', 'America, east'], ['us-west', 'America, west'], ['europe', 'Europe']] },
   costMode: { title: '', of: [] },
@@ -47,6 +47,9 @@ export function Setup() {
   const move = (x: Partial<Trip>) => { const n = { ...t, ...x }; setT(n); wizard.save(n); if (x.at !== undefined) scrollTo(0, 0); };
   if (!info.data || !projects.data || !stacks.data || !clouds.data) return <Problem of={info.error ?? projects.error ?? stacks.error ?? clouds.error} />;
   const level = info.data.levels.find((l) => l.id === t.level)!; const a: Answers = { ...info.data.answers, name: '', ...t.answers };
+  // SQLite only where it can be used. An answer from another level or language does not come along.
+  const lite = t.level === 3 && info.data.sqlite.includes(a.runtime); if (a.engine === 'sqlite' && !lite) a.engine = 'postgresql';
+  const fw = info.data.frameworks.find((x) => x.id === t.framework && x.runtime === (t.level === 1 ? 'static' : a.runtime));
   const alone = a.runtime === 'workers' ? level.workers : undefined; const asks = alone?.asks ?? level.asks;
   // Ready means: all clouds are connected. Going to the app needs that, and a saved setup may be older than a removed key.
   const open = (t.needs ?? []).filter((n) => !clouds.data!.some((p) => p.id === n && p.accounts.some((x) => x.status === 'connected')));
@@ -69,7 +72,7 @@ export function Setup() {
     }); };
     return <>{stops}<Head title={`Level ${level.id}: ${level.title}`} text="The answers are saved as a stack that you can change later. Nothing is created in a cloud yet." /><form className="stack" onSubmit={save}>
       <section className="panel"><label>Name of the {level.id === 1 ? 'site' : 'app'}<input value={a.name} onChange={(e) => name(e.target.value)} list="known" placeholder="my-shop" required pattern="[a-z][a-z0-9\-]{0,23}" title="Small letters, digits and hyphens, at most 24" /><small>{known ? `You have this one already${was ? `, at level ${levelOf(was.manifest.spec)}` : ''}. It is changed to level ${level.id}.` : 'Small letters, digits and hyphens.'}</small></label><datalist id="known">{projects.data.map((p) => <option key={p.id} value={p.name} />)}</datalist></section>
-      {asks.map((k) => <Fragment key={k}><fieldset className="panel"><legend>{ASK[k as 'runtime'].title}</legend><div className="cards tight">{ASK[k as 'runtime'].of.map(([v, title, about]) => <label key={String(v)} className="pick"><input type="radio" name={k} checked={a[k] === v} onChange={() => set(k, v)} /><span>{title}{about && <small>{about}</small>}</span></label>)}</div></fieldset>{k === 'runtime' && alone && <div className="note" role="status">{alone.note}</div>}</Fragment>)}
+      {asks.map((k) => k === 'runtime' ? <Fragment key={k}><Made all={info.data!.frameworks} at={fw?.id ?? a.runtime} choose={(x) => move({ framework: x.id, answers: { ...t.answers, runtime: x.runtime, ...(x.engine && x.runtime !== a.runtime ? { engine: x.engine } : {}) }, stackId: undefined })} />{alone && <div className="note" role="status">{alone.note}</div>}</Fragment> : <Fragment key={k}><fieldset className="panel"><legend>{ASK[k as 'engine'].title}</legend><div className="cards tight">{ASK[k as 'engine'].of.filter(([v]) => v !== 'sqlite' || lite).map(([v, title, about]) => <label key={String(v)} className="pick"><input type="radio" name={k} checked={a[k] === v} onChange={() => set(k, v)} /><span>{title}{about && <small>{about}</small>}</span></label>)}</div></fieldset></Fragment>)}
       {info.data.practice && <section className="panel"><label className="pick"><input type="checkbox" checked={t.practice} onChange={(e) => move({ practice: e.target.checked, stackId: undefined })} /><span>Only practise<small>Uses the stand-in cloud. Nothing real is created.</small></span></label></section>}
       <Problem of={error} /><div className="row"><button className="go" disabled={busy}>Continue to the clouds</button></div></form></>;
   }
@@ -92,9 +95,15 @@ export function Setup() {
   }); };
   return <>{stops}<Head title={`Where is ${a.name}?`} text="First you see the plan. Nothing is created before you approve it." /><form className="form panel" onSubmit={plan}>
     {!site && !js && <label>The app is<select value={t.from} onChange={(e) => move({ from: e.target.value })}><option value="directory">a folder on this computer</option><option value="image">a ready container image</option></select></label>}
-    <label>{folder ? 'Full path of the folder' : 'Image'}<input value={t.place} onChange={(e) => move({ place: e.target.value })} placeholder={folder ? 'C:\\projects\\my-shop' : 'registry.example/my-shop:1.0'} required />{folder && <small>{js ? <>It needs a wrangler.jsonc. If it has to be built, run this in its folder first: <code>npx wrangler deploy --dry-run --outdir worker-build</code>. That publishes nothing.</> : site ? 'If the site has to be built, build it first. Skyrig finds the finished pages in dist, build, out, _site or public.' : 'Files with secrets, like .env, are never uploaded.'}</small>}</label>
+    <label>{folder ? 'Full path of the folder' : 'Image'}<input value={t.place} onChange={(e) => move({ place: e.target.value })} placeholder={folder ? 'C:\\projects\\my-shop' : 'registry.example/my-shop:1.0'} required />{folder && <small>{js ? <>It needs a wrangler.jsonc. If it has to be built, run this in its folder first: <code>npx wrangler deploy --dry-run --outdir worker-build</code>. That publishes nothing.</> : site ? 'If the site has to be built, build it first. Skyrig finds the finished pages in dist, build, out, _site or public.' : <>{fw?.prepare && `${fw.name}: ${fw.prepare} `}Files with secrets, like .env, are never uploaded.</>}</small>}</label>
     {!site && <label>Settings of the app, if it needs any<textarea style={{ minHeight: 120 }} value={settings} onChange={(e) => setSettings(e.target.value)} placeholder="APP_KEY=…" spellCheck={false} autoComplete="off" /><small>One in each line, like in a .env file. They go into the key store of this computer. {t.level >= 3 ? 'Skyrig adds the database by itself.' : ''}</small></label>}
     <Problem of={error} /><div><button className="go" disabled={busy}>{busy ? 'Working out the plan…' : 'Show the plan'}</button></div></form></>;
+}
+/** One row for each language, and behind it the names that people know. */
+function Made({ all, at, choose }: { all: Framework[]; at: string; choose: (x: Framework) => void }) {
+  const rows = [...new Set(all.filter((x) => x.runtime !== 'static').map((x) => x.language))].map((l) => [l, all.filter((x) => x.language === l)] as const);
+  const on = all.find((x) => x.id === at) ?? all.findLast((x) => x.runtime === at);
+  return <fieldset className="panel made"><legend>{ASK.runtime.title}</legend>{rows.map(([l, of]) => <div key={l} role="group" aria-label={l}><b>{l}</b><div>{of.map((x) => <label key={x.id} className="pick"><input type="radio" name="runtime" checked={on?.id === x.id} onChange={() => choose(x)} /><span>{x.name}</span></label>)}</div></div>)}</fieldset>;
 }
 function LevelRow({ l, on, choose }: { l: Level; on: boolean; choose: () => void }): ReactNode {
   return <label className="level"><input type="radio" name="level" checked={on} onChange={choose} /><Load level={l.id} />

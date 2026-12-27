@@ -4,10 +4,12 @@ import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { SkyrigError } from '@skyrig/contracts';
+import { recipe, type Recipe } from './recipe.ts';
 
 export * from './worker.ts';
+export * from './recipe.ts';
 
-export interface Inspection { directory: string; digest: string; files: number; bytes: number; runtime: string; hasDockerfile: boolean; leftOut: string[] }
+export interface Inspection { directory: string; digest: string; files: number; bytes: number; runtime: string; hasDockerfile: boolean; leftOut: string[]; framework?: string; notes?: string[]; needs?: string[] }
 export interface SiteFile { path: string; data: Buffer }
 export interface Entry { path: string; data: Buffer; executable: boolean }
 
@@ -16,8 +18,14 @@ const MAX_FILES = 20_000;
 /** Never leaves this computer, whatever the app says. */
 const SECRET = [/^\.env(\..+)?$/i, /\.(pem|key|p12|pfx|jks|keystore|kdbx)$/i, /^id_(rsa|dsa|ecdsa|ed25519)/i, /^\.(npmrc|netrc|pgpass|htpasswd)$/i, /^auth\.json$/i, /service[-_]?account.*\.json$/i, /credentials.*\.json$/i];
 const EXAMPLE = /^\.env\.(example|sample|dist)$/i;
-const SKIP = new Set(['.git', '.hg', '.svn', '.idea', '.vscode', '.ssh', '.aws', '.azure', '.gnupg', 'node_modules', '.wrangler', '.DS_Store', 'Thumbs.db']);
-const MARKS: readonly (readonly [string, string])[] = [['composer.json', 'php'], ['index.php', 'php'], ['public/index.php', 'php'], ['package.json', 'node'], ['requirements.txt', 'python'], ['pyproject.toml', 'python'], ['go.mod', 'go'], ['index.html', 'static'], ['wrangler.jsonc', 'workers'], ['wrangler.json', 'workers'], ['wrangler.toml', 'workers']];
+const SKIP = new Set(['.git', '.hg', '.svn', '.idea', '.vscode', '.ssh', '.aws', '.azure', '.gnupg', 'node_modules', '.venv', 'venv', '__pycache__', '.gradle', '.bundle', '.wrangler', '.DS_Store', 'Thumbs.db']);
+const MARKS: readonly (readonly [RegExp, string])[] = [
+  [/^(composer\.json|index\.php|public\/index\.php)$/, 'php'], [/^(pom\.xml|build\.gradle(\.kts)?)$/, 'java'], [/^Gemfile$/, 'ruby'], [/^[^/]+\.(cs|fs|vb)proj$/, 'dotnet'], [/^manage\.py$/, 'python'],
+  [/^package\.json$/, 'node'], [/^(requirements\.txt|pyproject\.toml)$/, 'python'], [/^go\.mod$/, 'go'], [/^index\.html$/, 'static'], [/^wrangler\.(jsonc|json|toml)$/, 'workers'],
+];
+const kindOf = (names: Iterable<string>): string | undefined => { const all = [...names]; return MARKS.find(([r]) => all.some((n) => r.test(n)))?.[1]; };
+/** What the tools of a language make by themselves. The cloud makes it again, for its own system. */
+const MADE: Readonly<Record<string, RegExp>> = { java: /^(target|build)$/, dotnet: /(^|\/)(bin|obj)$/, ruby: /^(vendor\/bundle|tmp|log)$/, node: /^(\.next|\.nuxt|\.output|\.svelte-kit)$/ };
 
 export function collect(directory: string): { root: string; entries: Entry[]; leftOut: string[] } {
   const bad = (m: string) => new SkyrigError('VALIDATION_FAILED', m);
@@ -25,7 +33,8 @@ export function collect(directory: string): { root: string; entries: Entry[]; le
   let root: string;
   try { root = realpathSync.native(resolve(directory)); } catch { throw bad('This folder does not exist.'); }
   if (dirname(root) === root || root === realpathSync.native(homedir())) throw bad('This is not the folder of one app.');
-  if (!existsSync(join(root, 'Dockerfile')) && !MARKS.some(([f]) => existsSync(join(root, f)))) throw bad('No app was found in this folder. Skyrig looks for a Dockerfile, composer.json, index.php, package.json and the like.');
+  const kind = kindOf([...readdirSync(root), ...(existsSync(join(root, 'public', 'index.php')) ? ['public/index.php'] : [])]);
+  if (!existsSync(join(root, 'Dockerfile')) && !kind) throw bad('No app was found in this folder. Skyrig looks for a Dockerfile, composer.json, index.php, package.json and the like.');
   const entries: Entry[] = [];
   const leftOut: string[] = [];
   let bytes = 0;
@@ -33,7 +42,7 @@ export function collect(directory: string): { root: string; entries: Entry[]; le
   const walk = (inside: string) => {
     for (const d of readdirSync(join(root, inside), { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
       const path = inside ? `${inside}/${d.name}` : d.name;
-      if (SKIP.has(d.name) || (path === 'vendor' && vendor)) continue;
+      if (SKIP.has(d.name) || (path === 'vendor' && vendor) || (d.isDirectory() && MADE[kind ?? '']?.test(path))) continue;
       if (SECRET.some((r) => r.test(d.name)) && !EXAMPLE.test(d.name)) { leftOut.push(path); continue; }
       const full = join(root, path);
       // A link can point anywhere on this computer, so none is followed.
@@ -57,20 +66,23 @@ export function digestOf(entries: readonly Entry[]): string {
   for (const e of entries) h.update(`${e.path}\0${e.data.length}\0`).update(e.data);
   return h.digest('hex');
 }
+const recipeOf = (entries: readonly Entry[], runtime: string): Recipe => { const all = new Map(entries.map((e) => [e.path, e.data])); return recipe(runtime, new Set(all.keys()), (p) => all.get(p)?.toString('utf8')); };
 /** Reads the app without running anything in it. */
 export function inspect(directory: string): Inspection {
   const { root, entries, leftOut } = collect(directory);
   const names = new Set(entries.map((e) => e.path));
+  const runtime = kindOf(names) ?? 'docker'; const r = recipeOf(entries, runtime);
   return {
     directory: root, digest: digestOf(entries), files: entries.length, bytes: entries.reduce((n, e) => n + e.data.length, 0),
-    runtime: MARKS.find(([f]) => names.has(f))?.[1] ?? 'docker', hasDockerfile: names.has('Dockerfile'), leftOut,
+    runtime, hasDockerfile: names.has('Dockerfile'), leftOut, ...(r.framework ? { framework: r.framework } : {}), ...(r.notes.length > 0 ? { notes: r.notes } : {}), ...(r.needs.length > 0 ? { needs: r.needs } : {}),
   };
 }
-/** Packs exactly what was planned. If a file was changed since then, it stops. */
+/** Packs exactly what was planned, and how to start it. If a file was changed since then, it stops. */
 export function pack(directory: string, digest: string): Buffer {
   const { entries } = collect(directory);
   if (digestOf(entries) !== digest) throw new SkyrigError('RESOURCE_CONFLICT', 'The app was changed after this plan was made. Please make a new plan.');
-  return gzipSync(Buffer.concat([...entries.flatMap((e) => tarEntry(e)), Buffer.alloc(1024)]));
+  const more = Object.entries(recipeOf(entries, kindOf(entries.map((e) => e.path)) ?? 'docker').files).map(([path, text]) => ({ path, data: Buffer.from(text), executable: path.endsWith('.sh') }));
+  return gzipSync(Buffer.concat([...[...entries.filter((e) => !more.some((m) => m.path === e.path)), ...more].flatMap((e) => tarEntry(e)), Buffer.alloc(1024)]));
 }
 
 /** Where building tools put a finished site. */

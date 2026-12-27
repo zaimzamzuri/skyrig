@@ -20,6 +20,9 @@ const needsProvider = (v: { strategy: string; preferredProviders?: string[] | un
   if (v.strategy === 'preferred' && n === 0) ctx.addIssue({ code: 'custom', path: ['preferredProviders'], message: 'a preferred choice names at least one provider' });
 };
 
+/** SQLite in the cloud is reached with a driver of its own, and Turso has one for these. A container may bring any. */
+export const SQLITE_RUNTIMES: readonly string[] = ['node', 'python', 'go', 'docker'];
+
 /** Every how often a backup is made. */
 export const BackupRhythm = z.enum(['6-hours', 'day', 'week']);
 export type BackupRhythm = z.infer<typeof BackupRhythm>;
@@ -45,7 +48,7 @@ export const StackBlueprint = z.strictObject({
     }),
     region: z.strictObject({ preferred: id.default('singapore'), allowAlternative: z.boolean().default(true) }),
     compute: z.strictObject({
-      runtime: z.enum(['php', 'node', 'python', 'go', 'docker', 'workers', 'static']),
+      runtime: z.enum(['php', 'node', 'python', 'go', 'java', 'ruby', 'dotnet', 'docker', 'workers', 'static']),
       ...choice,
       scaleToZero: z.boolean().default(true),
       memoryMiB: z.int().min(128).max(32768).default(512),
@@ -75,9 +78,12 @@ export const StackBlueprint = z.strictObject({
     }).superRefine(needsProvider).optional(),
   }).superRefine((s, ctx) => {
     if (s.compute.runtime === 'static') for (const k of ['database', 'storage', 'balancer', 'backup'] as const) if (s[k]) ctx.addIssue({ code: 'custom', path: [k], message: 'a static site has no use for this' });
-    // D1 is only open to programs that run at Cloudflare, and those reach no other database here.
+    // D1 is only open to programs that run at Cloudflare, and those reach no other database here. Elsewhere SQLite is Turso, for the languages that it has a driver for.
     const worker = s.compute.runtime === 'workers';
-    if (s.database && worker !== (s.database.engine === 'sqlite')) ctx.addIssue({ code: 'custom', path: ['database', 'engine'], message: worker ? 'an app at Cloudflare Workers uses sqlite, the database D1' : 'sqlite (the database D1) works only with the runtime workers' });
+    const lite = s.database?.engine === 'sqlite';
+    if (worker && s.database && !lite) ctx.addIssue({ code: 'custom', path: ['database', 'engine'], message: 'an app at Cloudflare Workers uses sqlite, the database D1' });
+    if (!worker && lite && !SQLITE_RUNTIMES.includes(s.compute.runtime)) ctx.addIssue({ code: 'custom', path: ['database', 'engine'], message: 'sqlite works with Node.js, Python, Go, a container or Cloudflare Workers; choose mysql or postgresql for this language' });
+    if (!worker && lite && s.backup) ctx.addIssue({ code: 'custom', path: ['backup'], message: 'Skyrig cannot make a copy of a SQLite database at another company yet; choose mysql or postgresql for that' });
     if (worker && s.balancer) ctx.addIssue({ code: 'custom', path: ['balancer'], message: 'Cloudflare runs such an app close to every visitor already' });
     if (worker && s.backup) ctx.addIssue({ code: 'custom', path: ['backup'], message: 'the database of such an app can go back to any minute of the last 7 days; a copy at another company is not made yet' });
     if (s.backup && !s.database && !s.storage) ctx.addIssue({ code: 'custom', path: ['backup'], message: 'there is no database and no storage to back up' });

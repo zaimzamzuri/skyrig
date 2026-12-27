@@ -1,8 +1,8 @@
 import { parseEnv } from 'node:util';
 import { parse } from 'yaml';
 import { z } from 'zod';
-import { SkyrigError } from '@skyrig/contracts';
-import { Answers, LEVELS, PRESETS, levelStack, type Engine } from '@skyrig/core';
+import { SQLITE_RUNTIMES, SkyrigError } from '@skyrig/contracts';
+import { Answers, FRAMEWORKS, LEVELS, PRESETS, levelStack, type Engine } from '@skyrig/core';
 import type { Store } from '@skyrig/persistence';
 import type { ProviderAdapter } from '@skyrig/provider-sdk';
 import type { Auth, Who } from './auth.ts';
@@ -50,7 +50,7 @@ export function routes({ engine, store, auth, adapters, version, mcp }: Services
     route({ method: 'POST', path: '/providers/:id/disconnect', role: 'owner', summary: 'Forget the key of an account; nothing in the cloud changes', run: async (c) => { await engine.disconnect(c.who, c.params['id']!, c.requestId); return {}; } }),
     route({ method: 'POST', path: '/providers/:id/refresh', role: 'agent', summary: 'Look again at what an account has and how much is used', run: (c) => { wide(c.who); return engine.refresh(c.who, c.params['id']!, c.requestId); } }),
     route({ method: 'GET', path: '/presets', role: 'reader', summary: 'Ready-made stacks to start from', run: () => PRESETS }),
-    route({ method: 'GET', path: '/levels', role: 'reader', summary: 'The five levels of the guided setup, from a static site to a complete system', run: () => ({ levels: LEVELS, answers: Answers.parse({}), practice: adapters.some((a) => a.isMock) }) }),
+    route({ method: 'GET', path: '/levels', role: 'reader', summary: 'The five levels of the guided setup, from a static site to a complete system', run: () => ({ levels: LEVELS, frameworks: FRAMEWORKS, sqlite: SQLITE_RUNTIMES, answers: Answers.parse({}), practice: adapters.some((a) => a.isMock) }) }),
     route({
       method: 'POST', path: '/levels', role: 'agent', summary: 'Turn a level and its answers into a saved stack; creates nothing in a cloud',
       body: z.strictObject({ level: z.int().min(1).max(5), answers: z.record(z.string(), z.unknown()).default({}), practice: z.boolean().default(false) }),

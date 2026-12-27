@@ -1,0 +1,48 @@
+name: Frameworks
+
+# Makes the official starter of each framework, packs it as Skyrig does, builds it with the builder of Google Cloud Run, and looks whether it answers.
+# No cloud account is used.
+on:
+  workflow_dispatch:
+  push:
+    paths: ['packages/artifacts/**', 'packages/core/src/connect.ts', 'scripts/starter.sh', 'scripts/try-app.sh', 'scripts/pack-app.mjs', '.github/workflows/frameworks.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: frameworks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  try:
+    name: ${{ matrix.id }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { id: laravel, runtime: php, framework: Laravel, db: mysql, text: 'Laravel', env: 'APP_KEY=base64:MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE=' }
+          - { id: symfony, runtime: php, framework: Symfony, db: postgresql, text: 'Symfony is here', env: 'APP_SECRET=try-only' }
+          - { id: slim, runtime: php, framework: Slim, db: '-', text: 'Slim is here', env: 'A=1' }
+          - { id: nextjs, runtime: node, framework: Next.js, db: '-', text: '<html', env: 'A=1' }
+          - { id: nuxt, runtime: node, framework: Nuxt, db: '-', text: 'nuxt', env: 'A=1' }
+          - { id: sveltekit, runtime: node, framework: SvelteKit, db: '-', text: 'Welcome to SvelteKit', env: 'ORIGIN=http://127.0.0.1:8080' }
+          - { id: nestjs, runtime: node, framework: NestJS, db: '-', text: 'Hello World!', env: 'A=1' }
+          - { id: django, runtime: python, framework: Django, db: postgresql, text: 'django', env: 'A=1' }
+          - { id: rails, runtime: ruby, framework: Rails, db: postgresql, text: 'Rails is here', env: 'SECRET_KEY_BASE=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef' }
+          - { id: spring, runtime: java, framework: Spring Boot, db: '-', text: 'Spring Boot is here', env: 'A=1' }
+          - { id: aspnet, runtime: dotnet, framework: ASP.NET Core, db: '-', text: 'Welcome', env: 'A=1' }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm ci --no-audit --no-fund
+      - name: Get the build tool of the buildpacks
+        run: curl -fsSL https://github.com/buildpacks/pack/releases/download/v0.41.0/pack-v0.41.0-linux.tgz | sudo tar -xz -C /usr/local/bin pack
+      - name: Make the starter
+        run: cd "$RUNNER_TEMP" && bash "$GITHUB_WORKSPACE/scripts/starter.sh" '${{ matrix.id }}'
+      - name: Build it, start it, look at it
+        run: bash scripts/try-app.sh "$RUNNER_TEMP/app" '${{ matrix.runtime }}' '${{ matrix.framework }}' '${{ matrix.db }}' '${{ matrix.text }}' '${{ matrix.env }}'

@@ -6,7 +6,7 @@ const REGIONS: Readonly<Record<string, string>> = { singapore: 'asia-southeast1'
 const NEIGHBOURS = { singapore: 'jakarta', jakarta: 'singapore', tokyo: 'osaka', osaka: 'tokyo', 'us-east': 'us-central', 'us-west': 'us-central', 'us-central': 'us-east', europe: 'netherlands', netherlands: 'europe' };
 const ZONES: Readonly<Record<string, string>> = { singapore: 'Asia/Singapore', jakarta: 'Asia/Jakarta', tokyo: 'Asia/Tokyo', osaka: 'Asia/Tokyo', 'us-east': 'America/New_York', 'us-west': 'America/Los_Angeles', 'us-central': 'America/Chicago', europe: 'Europe/Brussels', netherlands: 'Europe/Amsterdam' };
 const run: Capability = {
-  service: 'google-cloud-run', kind: 'compute', classification: 'recurring-free-with-overage', needsBilling: true, regions: Object.keys(REGIONS), runtimes: ['php', 'node', 'python', 'go', 'docker'], neighbours: NEIGHBOURS,
+  service: 'google-cloud-run', kind: 'compute', classification: 'recurring-free-with-overage', needsBilling: true, regions: Object.keys(REGIONS), runtimes: ['php', 'node', 'python', 'go', 'java', 'ruby', 'dotnet', 'docker'], neighbours: NEIGHBOURS,
   hiddenCosts: [
     'The free compute is counted at the prices of the cheapest regions, so in Singapore it lasts for less.',
     'App images over 0.5 GB, more than 6 active secret versions and traffic to the internet are billed on their own.',
@@ -16,7 +16,7 @@ const run: Capability = {
 const APIS = ['run', 'cloudbuild', 'artifactregistry', 'secretmanager', 'storage', 'logging'].map((n) => `${n}.googleapis.com`);
 const REPO = 'skyrig';
 /** Only these become secrets; six active secret versions are free, so host names and the like stay ordinary settings. */
-const SECRET = /(PASSWORD|SECRET|TOKEN|DATABASE_URL|PRIVATE|KEY$)/;
+const SECRET = /(PASSWORD|SECRET|TOKEN|DATABASE_URL|PRIVATE|ConnectionStrings|KEY$|KEY_BASE$)/;
 
 interface Key { project_id: string; client_email: string; private_key: string; private_key_id?: string }
 interface Operation { name: string; done?: boolean; error?: { code?: number }; response?: Record<string, unknown>; metadata?: Record<string, unknown> }
