@@ -22,8 +22,8 @@ export function Stops({ at, back }: { at: number; back?: (to: number) => void })
 }
 /** What hangs on the beam at each level, as a small drawing: one more load each time. */
 function Load({ level }: { level: number }) {
-  const boxes = [[[32, 0]], [[32, 1]], [[18, 1], [46, 0]], [[10, 1], [32, 0], [54, 2]], [[8, 1], [24, 1], [40, 0], [56, 2]]][level - 1]!;
-  return <svg className="load" viewBox="0 0 64 56" aria-hidden="true"><path d="M3 8H61" />{level === 5 && <circle cx="16" cy="8" r="4" />}{boxes.map(([x, kind]) => <g key={x}><path className="line" d={`M${x} 8V28`} /><rect className={['plain', 'full', 'safe'][kind!]} x={x! - (level > 3 ? 7 : 9)} y="28" width={level > 3 ? 14 : 18} height="18" rx="2" /></g>)}</svg>;
+  const boxes = [[[32, 0]], [[32, 1]], [[18, 1], [46, 0]], [[10, 1], [32, 0], [54, 2]], [[8, 1], [24.5, 1], [41, 0], [57, 2]]][level - 1]!;
+  return <svg className="load" viewBox="0 0 64 56" aria-hidden="true"><path d="M3 8H61" />{level === 5 && <circle cx="16" cy="8" r="4" />}{boxes.map(([x, kind]) => <g key={x}><path className="line" d={`M${x} 8V28`} /><rect className={['plain', 'full', 'safe'][kind!]} x={x! - (level > 3 ? 6.5 : 9)} y="28" width={level > 3 ? 13 : 18} height="18" rx="2" /></g>)}</svg>;
 }
 
 type Option = [value: string | number | boolean, title: string, about?: string];

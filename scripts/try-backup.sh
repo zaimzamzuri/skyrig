@@ -9,7 +9,7 @@ trap clean EXIT
 node --input-type=module -e "import { BACKUP_IMAGE } from './packages/core/src/backup-image.ts'; import { writeFileSync } from 'node:fs'; for (const [n, t] of Object.entries(BACKUP_IMAGE)) writeFileSync(process.argv[1] + '/' + n, t);" "$work"
 docker build -q -t "$img" "$work" >/dev/null
 docker network create "$net" >/dev/null
-docker run -d --name "$net-store" --network "$net" --entrypoint /bin/bash "$img" -c 'mkdir -p /tmp/s/copies /tmp/s/uploads && echo picture-of-a-cat > /tmp/s/uploads/cat.txt && exec rclone serve s3 --auth-key id,secretsecret --addr :9000 /tmp/s' >/dev/null
+docker run -d --name "$net-store" --network "$net" --entrypoint /bin/bash "$img" -c 'mkdir -p /tmp/s/copies /tmp/s/uploads && echo picture-of-a-cat > /tmp/s/uploads/cat.txt && exec rclone serve s3 --addr :9000 /tmp/s' >/dev/null
 docker run -d --name "$net-tidb" --network "$net" pingcap/tidb:v8.5.4 >/dev/null
 docker run -d --name "$net-pg" --network "$net" -e POSTGRES_PASSWORD=pw -e POSTGRES_DB=app postgres:17-alpine >/dev/null
 
@@ -18,7 +18,7 @@ store=(-e BACKUP_TYPE=s3 -e RCLONE_CONFIG_OFF_TYPE=s3 -e RCLONE_CONFIG_OFF_PROVI
   -e AWS_BUCKET=uploads -e "AWS_ENDPOINT=http://$net-store:9000" -e AWS_ACCESS_KEY_ID=id -e AWS_SECRET_ACCESS_KEY=secretsecret)
 mysql=(-e DB_CONNECTION=mysql -e "DB_HOST=$net-tidb" -e DB_PORT=4000 -e DB_USERNAME=root -e DB_PASSWORD= -e DB_DATABASE=test)
 pg=(-e DB_CONNECTION=pgsql -e "DB_HOST=$net-pg" -e DB_PORT=5432 -e DB_USERNAME=postgres -e DB_PASSWORD=pw -e DB_DATABASE=app)
-my() { docker run --rm -i --network "$net" --entrypoint mariadb "$img" --skip-ssl --default-character-set=utf8mb4 -h "$net-tidb" -P 4000 -u root -N -B test "$@"; }
+my() { docker run --rm -i --network "$net" --entrypoint mysql "$img" --ssl-mode=DISABLED --default-character-set=utf8mb4 -h "$net-tidb" -P 4000 -u root -N -B test "$@"; }
 ps() { docker exec -i "$net-pg" psql -U postgres -d app -X -A -t -v ON_ERROR_STOP=1 "$@"; }
 in_store() { docker exec "$net-store" /bin/bash -c "$1"; }
 for i in $(seq 60); do if my -e 'SELECT 1' >/dev/null 2>&1 && ps -h 127.0.0.1 -c 'SELECT 1' >/dev/null 2>&1; then break; fi; [ "$i" -lt 60 ] || { echo "The databases did not start."; exit 1; }; sleep 2; done
@@ -64,6 +64,20 @@ try() {
   in_store 'rm -rf /tmp/s/copies/db'
 }
 try mysql "${mysql[@]}"
+
+# Saved while somebody orders all the time: every order has to keep its item.
+my -e 'CREATE TABLE orders (id INT PRIMARY KEY); CREATE TABLE items (id INT PRIMARY KEY)'
+seq 1 200000 | awk '{ print "BEGIN; INSERT INTO items VALUES (" $1 "); INSERT INTO orders VALUES (" $1 "); COMMIT;" }' | my >/dev/null 2>&1 & writer=$!
+sleep 4
+docker run --rm --network "$net" "${store[@]}" "${mysql[@]}" "$img" >/dev/null
+at_save="$(my -e 'SELECT COUNT(*) FROM orders')"
+kill "$writer" 2>/dev/null || true; docker ps -q --filter "ancestor=$img" | while read -r c; do [ "$(docker inspect -f '{{.Name}}' "$c")" = "/$net-store" ] || docker rm -f "$c" >/dev/null; done
+copy="$(in_store 'cd /tmp/s/copies && ls -t db/daily/* | head -1')"
+docker run --rm --network "$net" "${store[@]}" "${mysql[@]}" -e MODE=restore -e "BACKUP=${copy%.bin}" "$img" >/dev/null
+read -r orders items <<<"$(my -e 'SELECT (SELECT COUNT(*) FROM orders), (SELECT COUNT(*) FROM items)')"
+[ "$orders" = "$items" ] && [ "$orders" -gt 0 ] && [ "$orders" -lt "$at_save" ] || { echo "Saved in the middle of the work: $orders orders and $items items, $at_save at the end."; exit 1; }
+echo "Saved while orders came in: $orders orders, $items items."
+in_store 'rm -rf /tmp/s/copies/db'
 try pg "${pg[@]}"
 docker run --rm --network "$net" "${store[@]}" "${pg[@]}" "$img" >/dev/null
 if in_store "grep -rqE 'CREATE TABLE|picture-of-a-cat' /tmp/s/copies || find /tmp/s/copies -name '*.gz' | grep -q ."; then echo "A copy can be read without the key."; exit 1; fi

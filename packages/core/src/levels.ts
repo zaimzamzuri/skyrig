@@ -41,7 +41,7 @@ export const LEVELS: readonly Level[] = [
     mind: ['You keep a recovery key. Without it nobody can open the copies'], asks: ['runtime', 'engine', 'files', 'region', 'every', 'keepDays'] },
   { id: 5, title: 'A complete system', grade: 'Expert', about: 'The app runs twice, in two regions, behind one address.',
     adds: ['A second copy in another region', 'A balancer that shares the visitors and goes around a copy that is down', 'More servers at busy times, as many as you allow'],
-    mind: ['The app has to keep sessions in the database or in cookies', 'The free balancer passes 100,000 visits a day', 'The database stays one: if it is down, both copies wait for it'], asks: ['runtime', 'engine', 'files', 'region', 'mode', 'copies', 'every', 'keepDays'] },
+    mind: ['The app has to keep sessions in the database or in cookies', 'The free balancer passes 100,000 requests a day, and one visit can take several', 'The database stays one: if it is down, both copies wait for it'], asks: ['runtime', 'engine', 'files', 'region', 'mode', 'copies', 'every', 'keepDays'] },
 ];
 
 /** The stack of a level. Only the parts of that level are in it, so nothing comes as a surprise. */

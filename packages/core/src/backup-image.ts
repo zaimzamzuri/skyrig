@@ -2,8 +2,10 @@
  * The small program that makes the backups. It is built at the cloud of the app and runs there by the clock.
  * It can add and read copies but not delete them: its key does not allow that, and old ones leave by the rules of the store.
  */
-const DOCKERFILE = String.raw`FROM alpine:3.23
-RUN apk add --no-cache bash ca-certificates mariadb-client postgresql18-client rclone
+const DOCKERFILE = String.raw`FROM rclone/rclone:1.72.1 AS rclone
+FROM ubuntu:26.04
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates mysql-client postgresql-client && rm -rf /var/lib/apt/lists/*
+COPY --from=rclone /usr/local/bin/rclone /usr/local/bin/rclone
 COPY run.sh /run.sh
 USER nobody
 ENV HOME=/tmp
@@ -30,15 +32,16 @@ fi
 kind="\${DB_CONNECTION:-none}"
 if [ "$kind" = mysql ]; then
   { printf '[client]\nhost="%s"\nport=%s\nuser="%s"\npassword="%s"\n' "$DB_HOST" "$DB_PORT" "$DB_USERNAME" "$DB_PASSWORD"
-    if [ -n "\${MYSQL_ATTR_SSL_CA:-}" ]; then printf 'ssl-ca=%s\nssl-verify-server-cert\n' "$MYSQL_ATTR_SSL_CA"; else printf 'skip-ssl\n'; fi; } > /tmp/my.cnf
+    if [ -n "\${MYSQL_ATTR_SSL_CA:-}" ]; then printf 'ssl-ca=%s\nssl-mode=VERIFY_IDENTITY\n' "$MYSQL_ATTR_SSL_CA"; else printf 'ssl-mode=DISABLED\n'; fi; } > /tmp/my.cnf
 elif [ "$kind" = pgsql ]; then
   # Neon: a dump needs the direct address, not the shared one.
   export PGHOST="\${DB_HOST/-pooler./.}" PGPORT="$DB_PORT" PGUSER="$DB_USERNAME" PGPASSWORD="$DB_PASSWORD" PGDATABASE="$DB_DATABASE" PGSSLMODE="\${DB_SSLMODE:-prefer}"
 fi
-sql() { mariadb --defaults-file=/tmp/my.cnf --default-character-set=utf8mb4 "$@" "$DB_DATABASE"; }
+sql() { mysql --defaults-file=/tmp/my.cnf --default-character-set=utf8mb4 "$@" "$DB_DATABASE"; }
 dump() {
   if [ "$kind" = mysql ]; then
-    mariadb-dump --defaults-file=/tmp/my.cnf --default-character-set=utf8mb4 --single-transaction --quick --hex-blob --no-tablespaces --skip-lock-tables --skip-add-locks "$DB_DATABASE"
+    # Without autocommit=0 TiDB ends the snapshot at once, and an order could be saved without its items.
+    mysqldump --defaults-file=/tmp/my.cnf --init-command='SET autocommit=0' --default-character-set=utf8mb4 --single-transaction --quick --hex-blob --no-tablespaces --set-gtid-purged=OFF --column-statistics=0 --skip-add-locks "$DB_DATABASE"
   else pg_dump --no-owner --no-privileges; fi
 }
 

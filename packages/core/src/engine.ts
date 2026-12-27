@@ -242,7 +242,7 @@ export class Engine {
       need(this.#adapter(host.provider), 'jobs');
       const again = steps.some((x) => x.id === 'database' && x.action === 'reuse');
       step('backup', 'deploy', `${{ '6-hours': 'Back up every 6 hours', day: 'Back up every night', week: 'Back up every week' }[b.every]}, and make ${again ? 'a copy before this version goes online' : 'the first copy now'}`, host, { name: `${name}-backup`, region: host.region, every: b.every, keepDays: b.keepDays, secretsOf: name });
-      notes.push('Backup: they are encrypted with a recovery key that is on this computer. Save it somewhere else too: without it nobody can open them.');
+      notes.push('Backup: the copies are encrypted with a recovery key that is on this computer. Save it somewhere else too: without it nobody can open them.');
     }
     const place = { name, memoryMiB: k.memoryMiB, maxInstances: k.maxInstances, scaleToZero: k.scaleToZero, ...(isSite ? { singlePage: k.singlePage === true } : {}) };
     step('compute', 'deploy', `Deploy the ${isSite ? 'site' : 'app'} to ${this.#adapter(host.provider).name}${l ? ` in ${regionName(host.region)}` : ''}`, host, { ...place, region: host.region });
