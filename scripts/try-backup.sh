@@ -9,7 +9,7 @@ trap clean EXIT
 node --input-type=module -e "import { BACKUP_IMAGE } from './packages/core/src/backup-image.ts'; import { writeFileSync } from 'node:fs'; for (const [n, t] of Object.entries(BACKUP_IMAGE)) writeFileSync(process.argv[1] + '/' + n, t);" "$work"
 docker build -q -t "$img" "$work" >/dev/null
 docker network create "$net" >/dev/null
-docker run -d --name "$net-store" --network "$net" --entrypoint /bin/bash "$img" -c 'mkdir -p /tmp/s/copies /tmp/s/uploads && echo picture-of-a-cat > /tmp/s/uploads/cat.txt && exec rclone serve s3 --addr :9000 /tmp/s' >/dev/null
+docker run -d --name "$net-store" --network "$net" --entrypoint /bin/bash "$img" -c 'mkdir -p /tmp/s/copies /tmp/s/uploads && echo picture-of-a-cat > /tmp/s/uploads/cat.txt && exec rclone serve s3 --addr :9000 --dir-cache-time 1s /tmp/s' >/dev/null
 docker run -d --quiet --name "$net-tidb" --network "$net" pingcap/tidb:v8.5.4 >/dev/null
 docker run -d --quiet --name "$net-pg" --network "$net" -e POSTGRES_PASSWORD=pw -e POSTGRES_DB=app postgres:17-alpine >/dev/null
 
@@ -55,11 +55,12 @@ try() {
   done
   if [ "$name" = mysql ]; then my -e 'SELECT 1 FROM later'; else ps -c 'SELECT 1 FROM later'; fi
   in_store 'rm /tmp/s/uploads/cat.txt'
-  sleep 1
+  sleep 3 # The store has to notice that the file is gone.
   docker run --rm --network "$net" "${store[@]}" "${db[@]}" -e MODE=restore -e "BACKUP=$copy" "$img"
   after="$("see_$name")"
   [ "$before" = "$after" ] || { echo "$name is not the same after it was put back:"; diff <(echo "$before") <(echo "$after") || true; exit 1; }
-  in_store 'ls /tmp/s/copies/db/before-restore/ | grep -q . && grep -q cat /tmp/s/uploads/cat.txt' || { echo "The copy of the moment before, or the uploaded file, is missing."; exit 1; }
+  in_store 'ls /tmp/s/copies/db/before-restore/ | grep -q .' || { echo "The copy of the moment before is missing."; exit 1; }
+  in_store 'grep -q cat /tmp/s/uploads/cat.txt' || { echo "The uploaded file is missing."; exit 1; }
   echo "$name: saved, damaged, put back, the same as before."
   in_store 'rm -rf /tmp/s/copies/db'
 }
