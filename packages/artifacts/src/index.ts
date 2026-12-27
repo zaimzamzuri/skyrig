@@ -9,7 +9,7 @@ import { recipe, type Recipe } from './recipe.ts';
 export * from './worker.ts';
 export * from './recipe.ts';
 
-export interface Inspection { directory: string; digest: string; files: number; bytes: number; runtime: string; hasDockerfile: boolean; leftOut: string[]; framework?: string; notes?: string[]; needs?: string[] }
+export interface Inspection { directory: string; digest: string; files: number; bytes: number; runtime: string; hasDockerfile: boolean; /** The Dockerfile comes from Skyrig, so the language still has to fit the stack. */ added?: boolean; leftOut: string[]; framework?: string; notes?: string[]; needs?: string[] }
 export interface SiteFile { path: string; data: Buffer }
 export interface Entry { path: string; data: Buffer; executable: boolean; /** Seconds since 1970. */ time?: number }
 
@@ -76,7 +76,7 @@ export function inspect(directory: string): Inspection {
   const runtime = kindOf(names) ?? 'docker'; const r = recipeOf(root, entries, runtime);
   return {
     directory: root, digest: digestOf(entries), files: entries.length, bytes: entries.reduce((n, e) => n + e.data.length, 0),
-    runtime, hasDockerfile: names.has('Dockerfile'), leftOut, ...(r.framework ? { framework: r.framework } : {}), ...(r.notes.length > 0 ? { notes: r.notes } : {}), ...(r.needs.length > 0 ? { needs: r.needs } : {}),
+    runtime, hasDockerfile: names.has('Dockerfile') || 'Dockerfile' in r.files, ...('Dockerfile' in r.files ? { added: true } : {}), leftOut, ...(r.framework ? { framework: r.framework } : {}), ...(r.notes.length > 0 ? { notes: r.notes } : {}), ...(r.needs.length > 0 ? { needs: r.needs } : {}),
   };
 }
 /** Packs exactly what was planned, and how to start it. If a file was changed since then, it stops. */

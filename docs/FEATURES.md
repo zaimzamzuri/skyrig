@@ -9,9 +9,30 @@ This list is the source for the README and the website. What was tested, and how
 - **Only the questions that matter.** A static site is one question, a complete system is eight, and an app at Cloudflare alone at most three.
 - **One cloud after the other.** With the steps to make each key, and a link to the right page.
 - **The Cloudflare rights are filled in.** The link opens the token page with them. You only press the button.
+- **By the name you know.** Choose Laravel, Next.js, Django, Rails, Spring Boot or another of 28, and the setup fits the database to it.
+- **What your folder needs.** Each framework says it before you deploy, such as a key to set or a file to keep.
 - **Raise an app later.** From level 1 to 5, one after another. From level 3 on it keeps its database and its files.
 - **Go away and come back.** The setup goes on where you left it.
 - **To practise.** With the stand-in cloud the whole way can be tried, and nothing is real.
+
+## Frameworks
+
+- **Seven languages at Google.** PHP, Node.js, Python, Ruby, Java, .NET and Go, or any container.
+- **It recognises the framework.** From the files in your folder, and the plan names what it found.
+- **PHP frameworks.** Laravel, Symfony and Slim answer from their `public` folder, with a real web server in front.
+- **Node.js frameworks.** Next.js, Nuxt, SvelteKit, NestJS and Express, each started its own way.
+- **Django and Rails.** Their tables are brought up to date each time the app starts.
+- **Spring Boot and ASP.NET Core.** They find their database under the name they look for.
+- **Nothing written into your folder.** What the cloud needs to know is added to the upload only.
+- **Your own way wins.** An app with a `Procfile` or a `Dockerfile` starts as it says there.
+- **Missing things are named.** A setting like `APP_KEY`, or a package that the start needs, stands in the plan.
+- **Eleven official starters tried.** Built the way Google builds them, started and opened, again when that part of Skyrig changes.
+
+## Examples
+
+- **Nine small apps.** A shop, a booking page, short links, a poll, an invoice book, a habit tracker, an API, a guestbook and a portfolio.
+- **One for each language.** PHP, Ruby, Go, Node.js, .NET, Python, Java, TypeScript and plain HTML.
+- **Yours to take.** They are MIT licensed, and most are one file.
 
 ## Static sites
 
@@ -26,7 +47,7 @@ This list is the source for the README and the website. What was tested, and how
 
 ## An app at Cloudflare alone
 
-- **JavaScript or TypeScript.** For apps made for Cloudflare Workers, such as those with Hono. PHP, Python and Go go to Google.
+- **JavaScript or TypeScript.** For apps made for Cloudflare Workers, such as those with Hono. Other languages go to Google.
 - **One account for everything.** The app on Workers, its database on D1 and its files on R2.
 - **No payment method.** The app and its database stop at their free limit. Only files want a card.
 - **Close to every visitor.** Cloudflare runs the app in its own network, so there is no second copy to set up.
@@ -68,7 +89,7 @@ This list is the source for the README and the website. What was tested, and how
 
 ## Deploying apps
 
-- **From a folder.** Give the path of your app. Skyrig finds out by itself whether it is PHP, Node.js, Python or Go.
+- **From a folder.** Give the path of your app. Skyrig finds out by itself what it is made with.
 - **From a Dockerfile.** If the folder has one, that one is used.
 - **From a ready image.** Name a container image, and nothing has to be built.
 - **No Docker on your computer.** Google builds the app from your files.
@@ -86,12 +107,14 @@ This list is the source for the README and the website. What was tested, and how
 
 - **MySQL at TiDB Cloud.** For Laravel, LaunchX, Venturi and other apps that speak MySQL. Not every part of MySQL is there.
 - **PostgreSQL at Neon.** With a pooled connection, so that many short visits do not use it up.
+- **SQLite at Turso.** For Node.js, Python, Go and containers at Google. It stops at its free amount and needs no payment method.
 - **Storage at Cloudflare R2.** It speaks S3, so the usual libraries work.
 - **Connected by itself.** Host, name, user and password reach the app under the names that Laravel uses.
 - **A user of its own.** At TiDB Cloud the app gets its own database user that can read and write.
 - **A key for one bucket.** The storage key of an app opens that bucket and nothing else.
-- **Encrypted connections.** Both databases are reached over TLS only.
+- **Encrypted connections.** The databases are reached over TLS only.
 - **SQLite at Cloudflare.** The database D1, for apps that live there.
+- **The names your framework knows.** Rails, Symfony, Spring Boot and ASP.NET Core get the connection in the form they read.
 - **Never swapped.** If your stack asks for MySQL, you never get PostgreSQL instead.
 - **The smallest size.** Neon databases start with the smallest computer, so the free hours last longest.
 
@@ -136,7 +159,7 @@ This list is the source for the README and the website. What was tested, and how
 ## Stacks
 
 - **Made by the setup.** Your answers become a stack, and you can change it later.
-- **Eight ready-made stacks.** A static site, JavaScript at Cloudflare alone, PHP with MySQL and files, PHP, Node.js or Python with PostgreSQL, any container, and a complete system.
+- **Twelve ready-made stacks.** From a static site to a complete system, for each language and for SQLite.
 - **Your own in YAML.** Edit any stack as text, or bring one in JSON.
 - **A favourite.** It is used whenever you or your agent name none.
 - **Versions.** Saving under the same name makes a new version. Apps that are online do not change.
@@ -181,10 +204,13 @@ This list is the source for the README and the website. What was tested, and how
 - **Wrong passphrase, wait.** After five wrong tries it pauses for a minute.
 - **Signed out after 12 hours.** Or earlier, with one click.
 
-## Coding agents
+## AI agents
 
 - **For every agent that speaks MCP.** Claude Code, Cursor and others.
-- **15 tools.** Nine read, one plans, and five do work.
+- **23 tools.** Fourteen read, two plan, and seven do work.
+- **The whole job.** An agent can choose a level, make the stack, plan, deploy, read the logs and find out what failed.
+- **Two ways to connect.** The agent starts Skyrig's program itself, or uses the address `http://127.0.0.1:8787/mcp` with a key.
+- **It can prepare a restore.** From a backup or to an earlier time. You say yes to that plan too.
 - **None can approve.** Nor connect an account, go back a version, see a recovery key, or lift the stop.
 - **None shows a secret.** Keys and passwords never reach an agent.
 - **A link for you.** The agent gets the plan and the address where you approve it.

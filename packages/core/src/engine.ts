@@ -216,7 +216,7 @@ export class Engine {
     if (worker?.parts.database && !spec.database) throw new SkyrigError('INVALID_CONFIGURATION', 'This app uses a database, and the stack has none. Choose level 3 in the guided setup.');
     if (worker?.parts.storage && !spec.storage) throw new SkyrigError('INVALID_CONFIGURATION', 'This app keeps files, and the stack has no place for them. Say yes to files in the guided setup.');
     const app = worker ? worker.app : 'directory' in input.source ? inspect(isSite ? siteFolder(input.source.directory) : input.source.directory) : null;
-    if (app && !isSite && !isWorker && !app.hasDockerfile && spec.compute.runtime !== 'docker' && app.runtime !== spec.compute.runtime) {
+    if (app && !isSite && !isWorker && (!app.hasDockerfile || app.added) && spec.compute.runtime !== 'docker' && app.runtime !== spec.compute.runtime) {
       throw new SkyrigError('INVALID_CONFIGURATION', `This folder holds a ${app.runtime} app, but the stack is made for ${spec.compute.runtime}.`);
     }
     const now = this.#now();
@@ -606,7 +606,7 @@ export class Engine {
       }
       // What Skyrig made comes last, so a pasted DB_HOST of the own computer never wins over the real one. The keys of the backup are not for the app.
       const made = await secretsOf('database', 'storage');
-      const secretEnv = { ...startSettings(app?.runtime), ...await this.#ownSettings(plan), ...made, ...connectionFor(app?.runtime, app?.framework, made) };
+      const secretEnv = { ...startSettings(app?.runtime, app?.framework), ...await this.#ownSettings(plan), ...made, ...connectionFor(app?.runtime, app?.framework, made) };
       for (const v of Object.values(secretEnv)) this.#o.redactor.learn(v);
       const front = plan.steps.find((x) => x.id === 'balancer');
       const env: Record<string, string> = { APP_ENV: plan.environment };

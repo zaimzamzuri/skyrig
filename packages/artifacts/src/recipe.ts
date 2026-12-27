@@ -69,9 +69,26 @@ const symfonyEnv = (names: readonly string[]) => SYMFONY_ENV + names.filter((n) 
 const DB = '[ -n "${DATABASE_URL:-}${DB_HOST:-}" ]';
 const tables = (what: string) => `Tables: ${what} brings its tables up to date each time it starts.`;
 
+const SOLID = 'Rails: Solid Cache, Queue and Cable want databases of their own. Let them share the main one in config/database.yml, or take them out.';
+/** The Ruby builder of Google brings a Bundler from 2022, which cannot read the lock file of a new app. The official image of Ruby can. */
+const ruby = (gems: string, read: Read, ...start: string[]): Record<string, string> => {
+  const version = /\d+\.\d+(?:\.\d+)?/.exec(read('.ruby-version') ?? /^\s*ruby\s+["'][^"']*["']/m.exec(gems)?.[0] ?? /RUBY VERSION\s+ruby [\d.]+/.exec(read('Gemfile.lock') ?? '')?.[0] ?? '')?.[0] ?? '3.4';
+  const { 'skyrig-start.sh': run } = script(...start);
+  return { 'skyrig-start.sh': run, Dockerfile: `# Added by Skyrig to the upload, not to your folder. A Dockerfile of your own takes its place.
+FROM ruby:${version}-slim
+RUN apt-get update -qq && apt-get install -y --no-install-recommends build-essential git pkg-config libpq-dev default-libmysqlclient-dev libsqlite3-dev libyaml-dev && rm -rf /var/lib/apt/lists/*
+WORKDIR /workspace
+ENV RACK_ENV=production RAILS_ENV=production RAILS_LOG_TO_STDOUT=1 RAILS_SERVE_STATIC_FILES=1 BUNDLE_WITHOUT=development:test
+COPY . .
+RUN if [ -f Gemfile.lock ]; then bundle lock --add-platform x86_64-linux; fi && bundle install
+RUN if grep -qE '^ +(propshaft|sprockets-rails) ' Gemfile.lock; then SECRET_KEY_BASE_DUMMY=1 bundle exec ruby bin/rails assets:precompile; fi
+CMD ["bash", "skyrig-start.sh"]
+` };
+};
+
 export function recipe(runtime: string, names: ReadonlySet<string>, read: Read, settings: readonly string[] = []): Recipe {
   const out: Recipe = { framework: null, files: {}, notes: [], needs: [] };
-  if (names.has('Dockerfile')) return out;
+  if (names.has('Dockerfile')) return names.has('bin/rails') ? { framework: 'Rails', files: {}, notes: /solid_(cache|queue|cable)/.test(read('Gemfile') ?? '') ? [SOLID] : [], needs: ['SECRET_KEY_BASE'] } : out;
   const own = names.has('Procfile');
   const as = (framework: string | null, files: Record<string, string> = {}, notes: string[] = [], needs: string[] = []): Recipe => ({ framework, files: own ? {} : files, notes: own ? [] : notes, needs });
   const json = (path: string): Record<string, Record<string, string> | undefined> => { try { return JSON.parse(read(path) ?? '{}') as Record<string, Record<string, string>>; } catch { return {}; } };
@@ -81,7 +98,7 @@ export function recipe(runtime: string, names: ReadonlySet<string>, read: Read, 
     const web = names.has('public/index.php');
     const php = (...before: string[]) => ({ ...script(...before, PHP_START), 'skyrig-nginx.conf': nginx(web ? '/workspace/public' : '/workspace'), 'skyrig-fastcgi.conf': FASTCGI });
     if (req['laravel/framework']) return as('Laravel', php('export LOG_CHANNEL="${LOG_CHANNEL:-stderr}"', `if ${DB}; then php artisan migrate --force; fi`), [tables('Laravel')], ['APP_KEY']);
-    if (req['symfony/framework-bundle']) return as('Symfony', { ...(names.has('.env') ? {} : { '.env': symfonyEnv(settings) }), ...php('export APP_ENV=prod', `if ${DB} && [ -d vendor/doctrine/doctrine-migrations-bundle ]; then php bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration; fi`) }, [tables('Symfony')], ['APP_SECRET']);
+    if (req['symfony/framework-bundle']) return as('Symfony', { ...(names.has('.env') ? {} : { '.env': symfonyEnv(settings) }), ...php('export APP_ENV=prod', `if ${DB} && [ -d vendor/doctrine/doctrine-migrations-bundle ]; then php bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration; fi`) }, [tables('Symfony')], ['APP_SECRET', ...settings.filter((n) => !SYMFONY_ENV.includes(`\n${n}=`))]);
     return as(req['slim/slim'] ? 'Slim' : null, php());
   }
   if (runtime === 'node') {
@@ -105,17 +122,11 @@ export function recipe(runtime: string, names: ReadonlySet<string>, read: Read, 
     return as(/\bfastapi\b/.test(listed) ? 'FastAPI' : /\bflask\b/.test(listed) ? 'Flask' : /\bstreamlit\b/.test(listed) ? 'Streamlit' : null);
   }
   if (runtime === 'ruby') {
-    const gems = `${read('Gemfile') ?? ''}`;
-    // Rails writes ruby-3.4.1, and the builder of Google only reads 3.4.1.
-    const version = read('.ruby-version')?.trim(); const plain: Record<string, string> = version?.startsWith('ruby-') ? { '.ruby-version': `${version.slice(5)}\n` } : {};
-    // The Bundler of Google is older than the word "windows" in the Gemfile of a new Rails app. These are the names that it knows for the same thing.
-    const older = gems.replace(/(platforms?:?\s*%i\[[^\]]*?)\bwindows\b/g, '$1mswin mswin64 mingw x64_mingw').replace(/(platforms?:?\s*(?:\[[^\]]*)?):windows\b/g, '$1:mswin, :mswin64, :mingw, :x64_mingw');
-    if (older !== gems) plain['Gemfile'] = older;
-    const lock = names.has('Gemfile.lock') ? [] : ['Ruby: the file Gemfile.lock is missing, and Google does not build without it. Run bundle install, or bundle lock, in your app.'];
-    if (names.has('bin/rails')) return as('Rails', { ...plain, ...script('export RAILS_ENV="${RAILS_ENV:-production}" RAILS_LOG_TO_STDOUT=1 RAILS_SERVE_STATIC_FILES=1', `if ${DB}; then bundle exec ruby bin/rails db:prepare; fi`, `exec bundle exec ruby bin/rails server -b 0.0.0.0 -p "${PORT}"`) },
-      [tables('Rails'), ...lock, ...(/solid_(cache|queue|cable)/.test(gems) ? ['Rails: Solid Cache, Queue and Cable want databases of their own. Let them share the main one in config/database.yml, or take them out.'] : [])], ['SECRET_KEY_BASE']);
-    if (names.has('config.ru')) return as(/['"]sinatra['"]/.test(gems) ? 'Sinatra' : null, { ...plain, ...script(/['"]puma['"]/.test(gems) ? `exec bundle exec puma -b "tcp://0.0.0.0:${PORT}"` : `exec bundle exec rackup -o 0.0.0.0 -p "${PORT}"`) }, lock);
-    return as(null, {}, own ? [] : ['Ruby: Google cannot guess how this app starts. Add a config.ru, or a file Procfile with a line like: web: ruby app.rb']);
+    const gems = read('Gemfile') ?? ''; const rack = names.has('config.ru');
+    if (names.has('bin/rails')) return as('Rails', ruby(gems, read, `if ${DB}; then bundle exec ruby bin/rails db:prepare; fi`, `exec bundle exec ruby bin/rails server -b 0.0.0.0 -p "${PORT}"`),
+      [tables('Rails'), ...(/solid_(cache|queue|cable)/.test(gems) ? [SOLID] : [])], ['SECRET_KEY_BASE']);
+    if (rack) return as(/['"]sinatra['"]/.test(gems) ? 'Sinatra' : null, ruby(gems, read, /['"]puma['"]/.test(gems) ? `exec bundle exec puma -b "tcp://0.0.0.0:${PORT}"` : `exec bundle exec rackup -o 0.0.0.0 -p "${PORT}"`));
+    return as(null, {}, own ? [] : ['Ruby: Skyrig cannot guess how this app starts. Add a config.ru, or a file Procfile with a line like: web: ruby app.rb']);
   }
   if (runtime === 'java') return as(/spring-boot/.test(`${read('pom.xml') ?? ''}${read('build.gradle') ?? ''}${read('build.gradle.kts') ?? ''}`) ? 'Spring Boot' : null);
   if (runtime === 'dotnet') return as([...names].some((n) => /^[^/]+\.(cs|fs|vb)proj$/.test(n) && (read(n) ?? '').includes('Microsoft.NET.Sdk.Web')) ? 'ASP.NET Core' : null);

@@ -10,7 +10,7 @@ import { sleep, type ProviderAdapter } from '@skyrig/provider-sdk';
 import { Auth } from './auth.ts';
 import { createServer } from './server.ts';
 
-export const VERSION = '0.3.0';
+export const VERSION = '0.4.0';
 export const PORT = 8787;
 export function homeDir(env: NodeJS.ProcessEnv = process.env): string {
   if (env['SKYRIG_HOME']) return env['SKYRIG_HOME'];
