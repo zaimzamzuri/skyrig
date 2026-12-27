@@ -63,7 +63,7 @@ wait -n
 exit 1`;
 const script = (...lines: string[]) => ({ Procfile: 'web: bash skyrig-start.sh\n', 'skyrig-start.sh': `#!/bin/bash\n# Added by Skyrig to the upload, not to your folder. A Procfile or a Dockerfile of your own takes its place.\nset -e\n${lines.join('\n')}\n` });
 /** Symfony does not start without this file, and the own one stays at home because it can hold passwords. Settings of the app win over these. */
-const SYMFONY_ENV = '# Added by Skyrig to the upload. It holds no secrets.\nAPP_ENV=prod\nAPP_SECRET=\nDEFAULT_URI=http://localhost\nMAILER_DSN=null://null\nMESSENGER_TRANSPORT_DSN=sync://\nDATABASE_URL="postgresql://app@127.0.0.1:5432/app?serverVersion=17&charset=utf8"\n';
+const SYMFONY_ENV = '# Added by Skyrig to the upload. It holds no secrets.\nAPP_ENV=prod\nAPP_SECRET=\nAPP_SHARE_DIR=var/share\nDEFAULT_URI=http://localhost\nMAILER_DSN=null://null\nMESSENGER_TRANSPORT_DSN=sync://\nDATABASE_URL="postgresql://app@127.0.0.1:5432/app?serverVersion=17&charset=utf8"\n';
 /** The building stops when a setting of the app is not known. So its names go along, but never what is in them. */
 const symfonyEnv = (names: readonly string[]) => SYMFONY_ENV + names.filter((n) => !SYMFONY_ENV.includes(`\n${n}=`)).map((n) => `${n}=\n`).join('');
 const DB = '[ -n "${DATABASE_URL:-}${DB_HOST:-}" ]';
@@ -108,6 +108,9 @@ export function recipe(runtime: string, names: ReadonlySet<string>, read: Read, 
     const gems = `${read('Gemfile') ?? ''}`;
     // Rails writes ruby-3.4.1, and the builder of Google only reads 3.4.1.
     const version = read('.ruby-version')?.trim(); const plain: Record<string, string> = version?.startsWith('ruby-') ? { '.ruby-version': `${version.slice(5)}\n` } : {};
+    // The Bundler of Google is older than the word "windows" in the Gemfile of a new Rails app. These are the names that it knows for the same thing.
+    const older = gems.replace(/(platforms?:?\s*%i\[[^\]]*?)\bwindows\b/g, '$1mswin mswin64 mingw x64_mingw').replace(/(platforms?:?\s*(?:\[[^\]]*)?):windows\b/g, '$1:mswin, :mswin64, :mingw, :x64_mingw');
+    if (older !== gems) plain['Gemfile'] = older;
     const lock = names.has('Gemfile.lock') ? [] : ['Ruby: the file Gemfile.lock is missing, and Google does not build without it. Run bundle install, or bundle lock, in your app.'];
     if (names.has('bin/rails')) return as('Rails', { ...plain, ...script('export RAILS_ENV="${RAILS_ENV:-production}" RAILS_LOG_TO_STDOUT=1 RAILS_SERVE_STATIC_FILES=1', `if ${DB}; then bundle exec ruby bin/rails db:prepare; fi`, `exec bundle exec ruby bin/rails server -b 0.0.0.0 -p "${PORT}"`) },
       [tables('Rails'), ...lock, ...(/solid_(cache|queue|cable)/.test(gems) ? ['Rails: Solid Cache, Queue and Cable want databases of their own. Let them share the main one in config/database.yml, or take them out.'] : [])], ['SECRET_KEY_BASE']);

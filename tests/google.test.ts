@@ -46,12 +46,14 @@ describe('packing an app', () => {
     expect(statSync(join(dir, 'out', 'composer.json')).mtime.getUTCFullYear()).toBeGreaterThan(2020);
   });
   it('writes the version of Ruby the way Google reads it', () => {
-    put('config.ru', 'run App'); put('Gemfile', 'gem "sinatra"'); put('.ruby-version', 'ruby-3.4.1\n');
+    put('config.ru', 'run App'); put('Gemfile', 'gem "sinatra"\ngem "tzinfo-data", platforms: %i[ windows jruby ]\n'); put('.ruby-version', 'ruby-3.4.1\n');
     const i = inspect(join(dir, 'app'));
     expect(i.notes?.join()).toContain('Gemfile.lock is missing');
     writeFileSync(join(dir, 'a.tgz'), pack(i.directory, i.digest)); mkdirSync(join(dir, 'out'));
     execFileSync('tar', ['-xzf', 'a.tgz', '-C', 'out'], { cwd: dir });
     expect(readFileSync(join(dir, 'out', '.ruby-version'), 'utf8')).toBe('3.4.1\n');
+    expect(readFileSync(join(dir, 'out', 'Gemfile'), 'utf8')).toContain('%i[ mswin mswin64 mingw x64_mingw jruby ]');
+    expect(readFileSync(join(dir, 'app', 'Gemfile'), 'utf8')).toContain('%i[ windows jruby ]');
   });
   it('takes only the folder of an app', () => {
     expect(() => inspect(homedir())).toThrow(/not the folder of one app/);
