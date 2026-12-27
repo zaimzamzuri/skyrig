@@ -29,7 +29,7 @@ function Load({ level }: { level: number }) {
 type Option = [value: string | number | boolean, title: string, about?: string];
 const ASK: Record<Exclude<keyof Answers, 'name'>, { title: string; of: Option[] }> = {
   singlePage: { title: 'What kind of site is it?', of: [[false, 'Normal pages', 'Each address has its own file.'], [true, 'One page that does everything', 'A built React, Vue or Svelte app with its own router.']] },
-  runtime: { title: 'What is the app made with?', of: [['php', 'PHP'], ['node', 'Node.js'], ['python', 'Python'], ['go', 'Go'], ['docker', 'A container'], ['workers', 'JavaScript, at Cloudflare alone', 'One account for everything. No card needed.']] },
+  runtime: { title: 'What is the app made with?', of: [['php', 'PHP'], ['node', 'Node.js'], ['python', 'Python'], ['go', 'Go'], ['docker', 'A container'], ['workers', 'JavaScript, at Cloudflare alone', 'One account for everything. Only files need a card.']] },
   engine: { title: 'Which database?', of: [['mysql', 'MySQL', 'At TiDB Cloud. No card needed.'], ['postgresql', 'PostgreSQL', 'At Neon. No card needed.']] },
   files: { title: 'Does the app keep files, like uploaded pictures?', of: [[false, 'No'], [true, 'Yes', 'At Cloudflare R2. It needs a payment method.']] },
   region: { title: 'Where are most of your visitors?', of: [['singapore', 'Southeast Asia', 'Singapore'], ['tokyo', 'Japan and Korea', 'Tokyo'], ['us-east', 'America, east'], ['us-west', 'America, west'], ['europe', 'Europe']] },

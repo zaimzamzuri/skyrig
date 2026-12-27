@@ -80,7 +80,7 @@ function GoBack({ of, projectId, environment }: { of: Rewind; projectId: string;
   const { busy, error, act } = useAct(); const [at, setAt] = useState('');
   const go2 = (e: FormEvent) => { e.preventDefault(); void act(async () => { const p = await api<Plan>(`/projects/${projectId}/restore-plan`, { environment, at: new Date(at).toISOString() }); go(`/plans/${p.id}`); }); };
   return <section className="panel"><h2>Going back in time</h2><p className="soft">{of.provider} remembers every minute of this database for {of.days} days, back to {when(of.from)}. You see a plan before anything changes.</p>
-    <form className="row" onSubmit={go2}><label>Day and time<input type="datetime-local" value={at} min={local(new Date(Date.parse(of.from) + 60_000))} max={local(new Date())} onChange={(e) => setAt(e.target.value)} required /></label><button disabled={busy || !at}>Put the database back</button></form><Problem of={error} />
+    {Date.now() - Date.parse(of.from) < 120_000 ? <p>The database was just made, so there is nothing to go back to yet.</p> : <form className="row" onSubmit={go2}><label>Day and time<input type="datetime-local" value={at} min={local(new Date(Date.parse(of.from) + 60_000))} max={local(new Date())} onChange={(e) => setAt(e.target.value)} required /></label><button disabled={busy || !at}>Put the database back</button></form>}<Problem of={error} />
     <div className="note">This stays at {of.provider}. It helps after a mistake, and not if the account itself is lost.</div></section>;
 }
 function BackupsOf({ projectId, environment }: { projectId: string; environment: string }) {

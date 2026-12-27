@@ -31,7 +31,7 @@ app.get('/api/people', async (c) => {
 export default app;
 T
 echo "from a text file" > src/note.txt; echo '<h1>A page</h1>' > public/index.html
-echo "CREATE TABLE people (id INTEGER PRIMARY KEY, name TEXT);" > migrations/0001_people.sql; echo "ALTER TABLE people ADD COLUMN age INT" > migrations/0002_age.sql
+echo "CREATE TABLE people (id INTEGER PRIMARY KEY, name TEXT);" > migrations/0001_people.sql; echo "ALTER TABLE people ADD COLUMN age INT;" > migrations/0002_age.sql
 export WRANGLER_SEND_METRICS=false
 npx wrangler deploy --dry-run --outdir worker-build > /dev/null
 cat > "$here/try-worker.tmp.mjs" <<'M'
