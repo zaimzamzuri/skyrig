@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { parse } from 'yaml';
 import { StackBlueprint } from '@skyrig/contracts';
-import { FRAMEWORKS, LEVELS, PRESETS, connectionFor, levelOf, levelStack } from '@skyrig/core';
+import { DATABASES, FRAMEWORKS, LEVELS, PRESETS, connectionFor, levelOf, levelStack, whyNot } from '@skyrig/core';
 import { backblaze } from '@skyrig/provider-backblaze';
 import { cloudflare } from '@skyrig/provider-cloudflare';
 import { google } from '@skyrig/provider-google';
@@ -46,6 +46,15 @@ test('SQLite is only offered where it can work, and says why not elsewhere', () 
   expect(() => levelStack(4, { runtime: 'node', engine: 'sqlite' })).toThrow(/offsite backups of SQLite/);
   const php: any = levelStack(3, { runtime: 'php' }); php.spec.database.engine = 'sqlite';
   expect(StackBlueprint.safeParse(php).success).toBe(false);
+});
+test('a database that is shown as possible can be built, and one that is not gives the same reason everywhere', () => {
+  for (const level of [3, 4, 5]) for (const runtime of new Set(FRAMEWORKS.map((f) => f.runtime))) for (const { id } of DATABASES) {
+    if (runtime === 'static' || runtime === 'workers') continue;
+    const no = whyNot(level, runtime, id);
+    if (no) expect(() => levelStack(level, { runtime, engine: id })).toThrow(no);
+    else expect(StackBlueprint.safeParse(levelStack(level, { runtime, engine: id })).success, `${level} ${runtime} ${id}`).toBe(true);
+  }
+  expect(DATABASES.filter((d) => !whyNot(3, 'workers', d.id)).map((d) => d.id)).toEqual(['sqlite']);
 });
 test('Rails, Spring and ASP.NET get their database under the name they look for, with every sign in the password kept', () => {
   const s = { DB_CONNECTION: 'pgsql', DB_HOST: 'ep-1-pooler.neon.test', DB_PORT: '5432', DB_DATABASE: 'app', DB_USERNAME: 'me', DB_PASSWORD: 'a;b"c/d@e', DB_SSLMODE: 'require' };

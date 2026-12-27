@@ -6,10 +6,12 @@ export interface Framework {
   engine?: 'mysql' | 'postgresql' | 'sqlite';
   /** What the folder needs before it can go online, if anything. */
   prepare?: string;
+  /** A site with one page that does everything, with a router in the browser. */
+  singlePage?: true;
 }
 const f = (runtime: Framework['runtime'], language: string, engine: Framework['engine'] | undefined, ...all: [id: string, name: string, prepare?: string][]): Framework[] =>
   all.map(([id, name, prepare]) => ({ id, name, language, runtime, ...(engine ? { engine } : {}), ...(prepare ? { prepare } : {}) }));
-const BUILT = 'Build it first. Skyrig takes the finished pages.';
+const built = (command: string, folder: string) => `Build it first with ${command}. Skyrig takes the finished pages from ${folder}.`; const npm = (folder: string) => built('npm run build', folder);
 export const FRAMEWORKS: readonly Framework[] = [
   ...f('php', 'PHP', 'mysql', ['laravel', 'Laravel', 'Keep composer.lock in the folder, and set APP_KEY.'], ['symfony', 'Symfony', 'Keep composer.lock in the folder, and set APP_SECRET.'], ['slim', 'Slim'], ['php', 'Plain PHP']),
   ...f('node', 'Node.js', 'postgresql', ['nextjs', 'Next.js'], ['nuxt', 'Nuxt'], ['sveltekit', 'SvelteKit', 'It needs @sveltejs/adapter-node.'], ['nestjs', 'NestJS'], ['express', 'Express'], ['node', 'Any Node.js app', 'It has to start with npm start and listen on PORT.']),
@@ -20,5 +22,7 @@ export const FRAMEWORKS: readonly Framework[] = [
   ...f('go', 'Go', 'postgresql', ['go', 'Any Go app', 'It has to listen on PORT.']),
   ...f('docker', 'Container', 'postgresql', ['docker', 'Your own Dockerfile', 'It has to listen on PORT.']),
   ...f('workers', 'Cloudflare alone', 'sqlite', ['hono', 'Hono', 'It needs a wrangler.jsonc.'], ['workers', 'Any app for Workers', 'It needs a wrangler.jsonc.']),
-  ...f('static', 'Static site', undefined, ['html', 'Plain HTML'], ['astro', 'Astro', BUILT], ['vite', 'React, Vue or Svelte with Vite', BUILT], ['docusaurus', 'Docusaurus', BUILT], ['hugo', 'Hugo', BUILT]),
+  ...f('static', 'Finished pages', undefined, ['html', 'Plain HTML']),
+  ...f('static', 'Built in the browser', undefined, ['react', 'React', npm('dist or build')], ['vue', 'Vue', npm('dist')], ['svelte', 'Svelte', npm('dist')], ['vite', 'Anything with Vite', npm('dist')]).map((x) => ({ ...x, singlePage: true as const })),
+  ...f('static', 'Site makers', undefined, ['astro', 'Astro', npm('dist')], ['next-export', 'Next.js, exported', 'Set output to export in next.config, then build it. Skyrig takes the finished pages from out.'], ['gatsby', 'Gatsby', npm('public')], ['hugo', 'Hugo', built('hugo', 'public')], ['jekyll', 'Jekyll', built('jekyll build', '_site')], ['eleventy', 'Eleventy', built('npx @11ty/eleventy', '_site')], ['docusaurus', 'Docusaurus', npm('build')]),
 ];

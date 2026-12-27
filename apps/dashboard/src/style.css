@@ -61,3 +61,6 @@ pre { margin: 0; background: var(--sunk); border-radius: 8px; padding: 12px; ove
 /* What the app is made with: one row for each language. */
 .made { gap: 0; } .made legend { margin-bottom: 10px; } .made > div { display: grid; grid-template-columns: 9.5rem 1fr; gap: 8px 14px; padding: 12px 0; border-top: 1px solid var(--line); align-items: center; } .made > div > div { display: flex; flex-wrap: wrap; gap: 8px; } .made .pick { padding: 7px 12px; }
 @media (max-width: 560px) { .made > div { grid-template-columns: 1fr; } }
+.made > p { border-top: 1px solid var(--line); padding-top: 12px; } .pick.off { cursor: not-allowed; border-style: dashed; color: var(--soft); }
+/* The names that people look for, on every level. */
+.level .names { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; } .names i { font-style: normal; font-size: 13px; font-weight: 600; padding: 2px 8px; border-radius: 4px; background: var(--sunk); color: var(--ink); } .level:has(:checked) .names i { background: var(--panel); }

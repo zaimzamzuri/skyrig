@@ -87,6 +87,9 @@ The names with `DB_` and `AWS_` are the ones that Laravel uses. Everything else 
 
 | Framework | What your folder needs |
 |:---|:---|
+| React, Vue, Svelte, Astro, Docusaurus | built first with `npm run build`, for level 1 |
+| Next.js as finished pages | `output: 'export'` in its settings, then built, for level 1 |
+| Hugo, Jekyll, Eleventy, Gatsby | built first with their own command, for level 1 |
 | Laravel | `composer.lock`, and the setting `APP_KEY` |
 | Symfony | `composer.lock`, and the setting `APP_SECRET` |
 | Next.js, Nuxt, NestJS, Express | nothing special. Other Node.js apps start with `npm start` |
@@ -98,6 +101,8 @@ The names with `DB_` and `AWS_` are the ones that Laravel uses. Everything else 
 | Spring Boot | Maven or Gradle, and the driver of the database |
 | ASP.NET Core | .NET 8 or 10, and the driver of the database |
 | SQLite at Turso | `@libsql/client` for Node.js, `libsql` for Python, `go-libsql` or `libsql-client-go` for Go |
+
+Do you use **MongoDB, Redis or another database**? Skyrig does not make those yet. Make one at its own provider, and paste its address into the settings of the app, for example as `MONGODB_URI` or `REDIS_URL`. An app at Google has no fixed address of its own, so a provider that only lets listed addresses in has to allow all of them. Use a long password there.
 
 So that Google starts the app the right way, Skyrig puts up to four small files into the upload, such as `Procfile` and `skyrig-start.sh`. Your folder stays as it is. If your app has a `Procfile` or a `Dockerfile` of its own, Skyrig adds nothing. A Ruby app gets a small `Dockerfile` instead, because the Ruby builder of Google cannot read the lock file of a new app. For Symfony the names in your `.env` go along, but not what they hold.
 

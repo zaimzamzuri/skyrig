@@ -87,8 +87,10 @@ These are photographs, not drawings. GitHub [builds each one the way the cloud d
 | **.NET** | ASP.NET Core ✓ | MySQL, PostgreSQL |
 | **Go** | every app that listens on `PORT` ✓ | MySQL, PostgreSQL, SQLite |
 | **JavaScript at Cloudflare** | Hono ✓, and other apps for Workers | SQLite |
-| **Finished pages** | HTML ✓, Astro, Hugo, Docusaurus, and React, Vue or Svelte with Vite | none |
+| **Finished pages** | HTML ✓, React, Vue, Svelte, Astro, Next.js, Gatsby, Hugo, Jekyll, Eleventy, Docusaurus | none |
 | **Anything else** | your own `Dockerfile` | MySQL, PostgreSQL, SQLite |
+
+**MySQL** is made at TiDB Cloud, **PostgreSQL** at Neon, and **SQLite** at Turso or Cloudflare. Do you use **MongoDB or Redis**? Skyrig does not make those yet: make one at its own provider, and paste its address into the settings of your app.
 
 **✓ means tried:** the official starter or one of our examples was built, started with a real database and opened, [again with every change](.github/workflows/frameworks.yml). Skyrig sees in your folder what it is, and tells the cloud how it starts. Your folder stays as it is. [What each one needs](docs/GUIDE.md#frameworks)
 
@@ -351,8 +353,8 @@ Mind: Cloudflare, files: Use above the free amount is billed by the provider.
 Mind: Cloudflare, files: R2 has to be switched on with a payment method. Above 10 GB a month, storage costs $0.0185 per GB-month for new customers from 1 January 2027.
 …
 
-Approve it at http://127.0.0.1:8787/#/plans/0ec3b86f…
-Then run: skyrig apply 0ec3b86f…
+Approve it at http://127.0.0.1:8787/#/plans/37041fe4…
+Then run: skyrig apply 37041fe4…
 ```
 
 | Command | What it does |
@@ -374,17 +376,19 @@ Put `--json` before a command, and it answers in JSON. For your own programs the
 
 ## Every feature
 
-All 189. If it is on this list, it is in the program and free. [Search them on the website](https://zaimzamzuri.my/skyrig/#features).
+All 192. If it is on this list, it is in the program and free. [Search them on the website](https://zaimzamzuri.my/skyrig/#features).
 
 <details open>
-<summary><b>The guided setup</b> · 10</summary>
+<summary><b>The guided setup</b> · 12</summary>
 
 - **Five levels.** A static site, an app, an app with a database, one with offsite backup, and a complete system with two copies.
 - **Each says what it adds.** And what to know before you choose it, such as who wants a payment method.
 - **Only the questions that matter.** A static site is one question, a complete system is eight, and an app at Cloudflare alone at most three.
 - **One cloud after the other.** With the steps to make each key, and a link to the right page.
 - **The Cloudflare rights are filled in.** The link opens the token page with them. You only press the button.
-- **By the name you know.** Choose Laravel, Next.js, Django, Rails, Spring Boot or another of 28, and the setup fits the database to it.
+- **By the name you know.** Choose Laravel, Next.js, React, Django, Rails, Spring Boot or another of 35, and the setup fits the database to it.
+- **Names on every level.** Before you choose, you see what each level is for: its frameworks, its databases and its extras.
+- **Every database in view.** With its provider and its free amount. One that does not fit your choice says why.
 - **What your folder needs.** Each framework says it before you deploy, such as a key to set or a file to keep.
 - **Raise an app later.** From level 1 to 5, one after another. From level 3 on it keeps its database and its files.
 - **Go away and come back.** The setup goes on where you left it.
@@ -418,10 +422,11 @@ All 189. If it is on this list, it is in the program and free. [Search them on t
 </details>
 
 <details>
-<summary><b>Static sites</b> · 8</summary>
+<summary><b>Static sites</b> · 9</summary>
 
 - **Online at Cloudflare.** Finished pages, close to every visitor.
 - **No payment method.** Visits to a static site are free there, and they are not counted.
+- **Ten site makers by name.** React, Vue, Svelte, Astro, Next.js, Gatsby, Hugo, Jekyll, Eleventy and Docusaurus, each with how to build it.
 - **It finds the finished pages.** In `dist`, `build`, `out`, `_site` or `public`. If the site still has to be built, it says so.
 - **React, Vue and Svelte.** An app with its own router works, because every address leads to its one page.
 - **Your own 404 page.** A `404.html` is used by itself.
@@ -756,6 +761,13 @@ Yes, if the app is made in JavaScript or TypeScript for Cloudflare Workers. The 
 <summary><b>Which languages and frameworks work?</b></summary>
 
 PHP, Node.js, Python, Ruby, Java, .NET, Go, and any container. Skyrig knows Laravel, Symfony, Next.js, Nuxt, SvelteKit, NestJS, Express, Django, FastAPI, Rails, Sinatra, Spring Boot, ASP.NET Core and more by name, and starts each one its own way.
+
+</details>
+
+<details>
+<summary><b>Which databases can I use?</b></summary>
+
+Skyrig makes MySQL at TiDB Cloud, PostgreSQL at Neon, and SQLite at Turso or at Cloudflare. It does not make MongoDB or Redis yet. You can still use them: make one at its own provider, and paste its address into the settings of your app. MongoDB Atlas and Upstash Redis have free plans too.
 
 </details>
 
