@@ -69,7 +69,7 @@ export function createServer(s: Services & { logger: Logger; webDir?: string }):
     if (q.method !== 'GET' && q.headers['x-skyrig'] !== '1') throw new SkyrigError('PERMISSION_DENIED', 'The x-skyrig header is missing.');
     return s.auth.session(c);
   };
-  const ok = (q: FastifyRequest, data: unknown) => ({ success: true, data: data ?? {}, meta: { requestId: q.id } });
+  const ok = (q: FastifyRequest, data: unknown) => ({ success: true, data: data === undefined ? {} : data, meta: { requestId: q.id } });
   const read = <T>(schema: z.ZodType<T>, body: unknown): T => {
     const p = schema.safeParse(body);
     if (!p.success) throw new SkyrigError('VALIDATION_FAILED', 'Something in this request is not right.', { details: { issues: p.error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })) } });

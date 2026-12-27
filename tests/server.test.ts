@@ -119,6 +119,18 @@ describe('the whole way over the API', () => {
 });
 
 describe('the guided setup', () => {
+  it('says plainly that there is nothing, for an app without a backup', async () => {
+    const o = await owner(); const p = await call('/projects', { body: { name: 'shop' }, headers: o });
+    for (const what of ['backups', 'rewind']) expect((await call(`/projects/${p.body.data.id}/${what}`, { headers: o })).body.data).toBeNull();
+  });
+  it('makes a stack for Cloudflare alone at every level above a static site, and never promises a copy elsewhere', async () => {
+    const o = await owner();
+    for (const level of [2, 3, 4, 5]) {
+      const r = await call('/levels', { body: { level, answers: { name: `js-${level}`, runtime: 'workers', engine: 'postgresql', every: 'week' } }, headers: o }); expect(r.body.data.needs).toEqual(['cloudflare']);
+      const { spec } = (await call('/blueprints', { headers: o })).body.data.find((x: any) => x.name === `js-${level}`).manifest;
+      expect([spec.compute.runtime, spec.database?.engine, spec.backup, spec.balancer]).toEqual(['workers', level === 2 ? undefined : 'sqlite', undefined, undefined]);
+    }
+  });
   it('turns answers into a stack, says which clouds it needs, and touches none', async () => {
     const o = await owner(); const levels = (await call('/levels', { headers: o })).body.data;
     expect(levels.levels).toHaveLength(5);
