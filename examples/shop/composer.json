@@ -1,0 +1,1 @@
+{ "name": "skyrig/example-shop", "description": "A small coffee shop with orders. Plain PHP and MySQL.", "license": "MIT", "require": { "php": ">=8.2", "ext-pdo_mysql": "*" } }

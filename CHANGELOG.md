@@ -1,5 +1,20 @@
 # Changes
 
+## 0.4.0 (28 December 2026)
+
+Bring what you know, and let your agent run it. With everything from 0.2.0 and 0.3.0, which were never published.
+
+- Apps in Ruby, Java and .NET at Google, beside PHP, Node.js, Python and Go
+- Choose by framework: Laravel, Symfony, Slim, Next.js, Nuxt, SvelteKit, NestJS, Express, Django, FastAPI, Flask, Rails, Sinatra, Spring Boot, ASP.NET Core and more. Skyrig recognises them in the folder and tells Google how they start
+- Django, Rails, Laravel and Symfony bring their tables up to date when they start
+- SQLite at Turso, for Node.js, Python, Go and containers at Google
+- AI agents get 23 tools instead of 15, and an address to connect to
+- Nine example apps, and twelve ready-made stacks
+- Fixed: the files of an app carried the date 1970, so Java did not find some of them, and browsers could keep an old picture after a new version
+- Fixed: a PHP app with a `public` folder was served from the folder above it
+
+Eleven official starters and the examples were built with the builder that Google uses, or a `Dockerfile` for Ruby, started and opened, with real databases where they need one. No cloud was tried with a real account yet.
+
 ## 0.3.0 (28 December 2026)
 
 A whole app at Cloudflare alone, and everything from 0.2.0, which was never published.

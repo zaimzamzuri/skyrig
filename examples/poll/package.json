@@ -1,0 +1,6 @@
+{
+  "name": "example-poll", "private": true, "type": "module", "license": "MIT",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=22" },
+  "dependencies": { "@libsql/client": "^0.17.0", "express": "^5.1.0" }
+}

@@ -21,6 +21,20 @@ For a static site, the balancer and the backups:
 | Payment method | no | no | not to start | **billing account** |
 | Source | [static assets](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/) | [limits](https://developers.cloudflare.com/workers/platform/limits/) | [pricing](https://www.backblaze.com/cloud-storage/pricing) | [scheduler](https://cloud.google.com/scheduler/pricing), [jobs](https://cloud.google.com/run/pricing) |
 
+For SQLite outside Cloudflare:
+
+| | Turso |
+|:---|:---|
+| Used for | SQLite for apps in Node.js, Python, Go or a container at Google |
+| Free | 100 databases, 5 GB, 500 million rows read and 10 million written a month |
+| At the limit | the database answers with an error. It bills only if you switch overages on |
+| Payment method | no |
+| Going back | one day, in the console of Turso |
+| Regions | Tokyo, Mumbai, Ireland, Virginia, Ohio, Oregon. A free account has one of them for all its databases |
+| Source | [pricing](https://turso.tech/pricing), [usage](https://docs.turso.tech/help/usage-and-billing) |
+
+For an app at Cloudflare alone:
+
 | | Cloudflare Workers | Cloudflare D1 |
 |:---|:---|:---|
 | Used for | Apps in JavaScript | Their database, which is SQLite |
@@ -39,6 +53,10 @@ For a static site, the balancer and the backups:
 - **Google bills some things apart**: app images over 0.5 GB, more than 6 active secret versions, and traffic to the internet. Skyrig keeps a password's version when it did not change. It does not delete old app images yet.
 - **Cloudflare R2** costs $0.0185 per GB-month above the free part for new customers from 1 January 2027.
 - **On a paid plan** at TiDB Cloud or Neon the same use can be billed. When the provider says that an account has one, Skyrig treats it as a service that can bill.
+
+## What Google builds
+
+PHP 8.2 to 8.5, Node.js 22, 24 and 26, Python 3.13 to 3.15, Ruby 3.2 to 4.0, Java 17, 21 and 25, .NET 8 and 10, and Go. Anything else goes in with a `Dockerfile`. Source: [builders](https://docs.cloud.google.com/docs/buildpacks/builders).
 
 ## Regions
 

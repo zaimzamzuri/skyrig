@@ -1,0 +1,68 @@
+name: Examples
+
+# Packs every example as Skyrig does, builds it with the builder of Google Cloud Run or with Cloudflare's own tool, starts it with a real database, uses it and takes its picture.
+# No cloud account is used.
+on:
+  workflow_dispatch:
+  push:
+    paths: ['examples/**', 'packages/artifacts/**', 'packages/core/src/connect.ts', 'scripts/try-app.sh', 'scripts/use-example.sh', 'scripts/worker-parts.mjs', '.github/workflows/examples.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: examples-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  try:
+    name: ${{ matrix.id }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { id: shop, runtime: php, framework: '-', db: mysql, text: 'Fernweh Coffee' }
+          - { id: booking, runtime: ruby, framework: Sinatra, db: postgresql, text: 'Studio Nook' }
+          - { id: links, runtime: go, framework: '-', db: postgresql, text: 'tiny.road' }
+          - { id: poll, runtime: node, framework: Express, db: sqlite, text: 'Where shall we go' }
+          - { id: invoices, runtime: dotnet, framework: ASP.NET Core, db: postgresql, text: 'Ledger' }
+          - { id: colours, runtime: java, framework: Spring Boot, db: '-', text: 'Nine shades' }
+          - { id: habits, runtime: python, framework: FastAPI, db: postgresql, text: 'Every day a square' }
+          - { id: guestbook, runtime: workers }
+          - { id: portfolio, runtime: static }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm ci --no-audit --no-fund
+      - name: Get the build tool of the buildpacks, and typefaces for the pictures
+        run: |
+          curl -fsSL https://github.com/buildpacks/pack/releases/download/v0.41.0/pack-v0.41.0-linux.tgz | sudo tar -xz -C /usr/local/bin pack
+          sudo apt-get install -y --no-install-recommends fonts-inter fonts-lato fonts-montserrat fonts-open-sans fonts-jetbrains-mono fonts-ebgaramond > /dev/null
+      - name: Build it and start it
+        if: matrix.db
+        run: bash scripts/try-app.sh 'examples/${{ matrix.id }}' '${{ matrix.runtime }}' '${{ matrix.framework }}' '${{ matrix.db }}' '${{ matrix.text }}'
+      - name: Build it for Cloudflare and start it
+        if: matrix.runtime == 'workers'
+        env: { WRANGLER_SEND_METRICS: 'false', CI: '1' }
+        run: |
+          cd examples/guestbook && npm install --silent --no-audit --no-fund && npm run build
+          cd "$GITHUB_WORKSPACE" && mkdir "$RUNNER_TEMP/sent" && node --disable-warning=ExperimentalWarning scripts/worker-parts.mjs "$PWD/examples/guestbook" "$RUNNER_TEMP/sent"
+          tool="$PWD/examples/guestbook/node_modules/.bin/wrangler"; cd "$RUNNER_TEMP/sent"; "$tool" d1 migrations apply try --local
+          nohup "$tool" dev --local --ip 127.0.0.1 --port 8080 > dev.log 2>&1 &
+          for i in $(seq 40); do curl -fsS -o /dev/null http://127.0.0.1:8080/ 2> /dev/null && exit 0; sleep 1; done; cat "$RUNNER_TEMP/sent/dev.log"; exit 1
+      - name: Show the pages
+        if: matrix.runtime == 'static'
+        run: |
+          nohup python3 -m http.server 8080 --bind 127.0.0.1 -d "$(node --disable-warning=ExperimentalWarning -e "import('./packages/artifacts/src/index.ts').then((a) => console.log(a.siteFolder(process.cwd() + '/examples/portfolio')))")" > /dev/null 2>&1 &
+          sleep 2
+      - name: Use it, and take its picture
+        run: bash scripts/use-example.sh '${{ matrix.id }}' '${{ matrix.id }}.png' || { docker logs app 2>&1 | tail -40; exit 1; }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: picture-${{ matrix.id }}
+          path: ${{ matrix.id }}.png
+          retention-days: 7

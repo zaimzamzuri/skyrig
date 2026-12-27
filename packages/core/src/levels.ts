@@ -1,12 +1,12 @@
 import { z } from 'zod';
-import { BackupRhythm, CostMode, SkyrigError } from '@skyrig/contracts';
+import { BackupRhythm, CostMode, DatabaseEngine, SQLITE_RUNTIMES, SkyrigError } from '@skyrig/contracts';
 
 /** What the wizard asks. Every level uses some of the answers and leaves the rest alone. */
 export const Answers = z.strictObject({
   name: z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/, 'use small letters, digits and hyphens').default('my-stack'),
-  runtime: z.enum(['php', 'node', 'python', 'go', 'docker', 'workers']).default('php'),
+  runtime: z.enum(['php', 'node', 'python', 'go', 'java', 'ruby', 'dotnet', 'docker', 'workers']).default('php'),
   singlePage: z.boolean().default(false),
-  engine: z.enum(['mysql', 'postgresql']).default('mysql'),
+  engine: DatabaseEngine.default('mysql'),
   files: z.boolean().default(false),
   region: z.enum(['singapore', 'tokyo', 'us-east', 'us-west', 'europe']).default('singapore'),
   costMode: CostMode.exclude(['performance-first']).default('free-tier-optimized'),
@@ -32,12 +32,12 @@ export const LEVELS: readonly Level[] = [
   { id: 1, title: 'A static site', grade: 'Easy', about: 'Finished pages: a landing page, a portfolio, documents, or a built React or Vue app.',
     adds: ['Online at Cloudflare, close to every visitor', 'Visits are free and not counted', 'Going back to an earlier version'],
     mind: ['One account, and no payment method', 'It runs no PHP and has no database'], asks: ['singlePage'] },
-  { id: 2, title: 'An app', grade: 'Easy', about: 'A program that answers visitors, in PHP, Node.js, Python, Go or a container. JavaScript can also live at Cloudflare alone.',
+  { id: 2, title: 'An app', grade: 'Easy', about: 'A program that answers visitors, in PHP, Node.js, Python, Ruby, Java, .NET, Go or a container. JavaScript can also live at Cloudflare alone.',
     adds: ['A server that sleeps when nobody comes', 'Settings and passwords in a secret store', 'The latest lines of the app'],
     mind: ['Google needs a billing account, even for the free amount. JavaScript at Cloudflare needs none', 'What the app writes to its own disk is gone after a restart'], asks: ['runtime', 'region'],
     workers: { asks: ['runtime'], note: 'One account, no payment method, and close to every visitor. The free plan answers 100,000 requests a day. Above that visitors see an error until midnight UTC.' } },
   { id: 3, title: 'An app with a database', grade: 'Medium', about: 'Shops, SaaS and everything that remembers its users.',
-    adds: ['MySQL, PostgreSQL, or SQLite at Cloudflare', 'A place for uploaded files, if you want it', 'The app finds both by itself'],
+    adds: ['MySQL, PostgreSQL or SQLite', 'A place for uploaded files, if you want it', 'The app finds both by itself'],
     mind: ['The databases stop at their free limit and need no card', 'The place for files needs a payment method'], asks: ['runtime', 'engine', 'files', 'region'],
     workers: { asks: ['runtime', 'files', 'region'], note: 'The database is D1, which is SQLite at Cloudflare. It needs no payment method, stops at its free amount, and can go back to any minute of the last 7 days.' } },
   { id: 4, title: 'With offsite backup', grade: 'Advanced', about: 'For data that must not get lost, whatever happens to one company or one account.',
@@ -63,10 +63,14 @@ export function levelStack(level: number, input: unknown): Record<string, unknow
     policies: { costMode: a.costMode }, region: { preferred: a.region }, compute: { runtime: 'workers', preferredProviders: ['cloudflare'] },
     ...(level >= 3 ? { database: { engine: 'sqlite', preferredProviders: ['cloudflare'] } } : {}), ...(level >= 3 && a.files ? { storage: { preferredProviders: ['cloudflare'] } } : {}),
   } };
+  if (level >= 3 && a.engine === 'sqlite') {
+    if (!SQLITE_RUNTIMES.includes(a.runtime)) throw new SkyrigError('VALIDATION_FAILED', 'SQLite works with Node.js, Python, Go or a container here. Choose MySQL or PostgreSQL for this language.');
+    if (level > 3) throw new SkyrigError('VALIDATION_FAILED', 'Skyrig cannot make offsite backups of SQLite yet. Choose MySQL or PostgreSQL, or stay at level 3.');
+  }
   return { apiVersion: 'skyrig/v1', kind: 'StackBlueprint', metadata, spec: {
     policies: { costMode: a.costMode }, region: { preferred: a.region },
     compute: { runtime: a.runtime, preferredProviders: ['google-cloud-run'], maxInstances: level === 5 ? a.copies : 1 },
-    ...(level >= 3 ? { database: { engine: a.engine, preferredProviders: [a.engine === 'mysql' ? 'tidb-cloud' : 'neon'] } } : {}),
+    ...(level >= 3 ? { database: { engine: a.engine, preferredProviders: [{ mysql: 'tidb-cloud', postgresql: 'neon', sqlite: 'turso' }[a.engine]] } } : {}),
     ...(level >= 3 && a.files ? { storage: { preferredProviders: ['cloudflare'] } } : {}),
     ...(level >= 4 ? { backup: { preferredProviders: ['backblaze-b2'], every: a.every, keepDays: a.keepDays } } : {}),
     ...(level === 5 ? { balancer: { preferredProviders: ['cloudflare'], mode: a.mode } } : {}),

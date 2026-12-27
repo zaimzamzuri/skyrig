@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { createVerify, generateKeyPairSync } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { homedir, tmpdir } from 'node:os';
@@ -34,6 +34,28 @@ describe('packing an app', () => {
     const i = inspect(join(dir, 'app'));
     put('index.php', '2');
     expect(() => pack(i.directory, i.digest)).toThrow(/changed after this plan/);
+  });
+  it('tells the builder how an app starts, and sends the names of its settings without what they hold', () => {
+    put('public/index.php', '<?php'); put('composer.json', '{"require":{"symfony/framework-bundle":"8.*"}}'); put('.env', 'SHOP_TOKEN=very-secret\nDATABASE_URL="mysql://me:very-secret@db/x"\n');
+    const i = inspect(join(dir, 'app'));
+    expect(i).toMatchObject({ framework: 'Symfony', needs: ['APP_SECRET', 'SHOP_TOKEN'], leftOut: ['.env'] });
+    writeFileSync(join(dir, 'a.tgz'), pack(i.directory, i.digest)); mkdirSync(join(dir, 'out'));
+    execFileSync('tar', ['-xzf', 'a.tgz', '-C', 'out'], { cwd: dir });
+    const sent = readFileSync(join(dir, 'out', '.env'), 'utf8');
+    expect(sent).toMatch(/^SHOP_TOKEN=$/m); expect(sent).not.toContain('very-secret'); expect(sent.match(/^DATABASE_URL=/gm)).toHaveLength(1);
+    expect(statSync(join(dir, 'out', 'composer.json')).mtime.getUTCFullYear()).toBeGreaterThan(2020);
+  });
+  it('brings a Dockerfile for Ruby, unless the app has its own', () => {
+    put('config.ru', 'run App'); put('Gemfile', 'gem "sinatra"\ngem "puma"\n'); put('.ruby-version', 'ruby-3.4.1\n');
+    const i = inspect(join(dir, 'app'));
+    expect(i).toMatchObject({ framework: 'Sinatra', runtime: 'ruby', hasDockerfile: true, added: true });
+    writeFileSync(join(dir, 'a.tgz'), pack(i.directory, i.digest)); mkdirSync(join(dir, 'out'));
+    execFileSync('tar', ['-xzf', 'a.tgz', '-C', 'out'], { cwd: dir });
+    expect(readFileSync(join(dir, 'out', 'Dockerfile'), 'utf8')).toContain('FROM ruby:3.4.1-slim');
+    expect(readFileSync(join(dir, 'out', 'skyrig-start.sh'), 'utf8')).toContain('exec bundle exec puma');
+    put('Dockerfile', 'FROM scratch'); const own = inspect(join(dir, 'app')); expect(own.added).toBeUndefined(); rmSync(join(dir, 'out'), { recursive: true }); mkdirSync(join(dir, 'out'));
+    writeFileSync(join(dir, 'a.tgz'), pack(own.directory, own.digest)); execFileSync('tar', ['-xzf', 'a.tgz', '-C', 'out'], { cwd: dir });
+    expect(readFileSync(join(dir, 'out', 'Dockerfile'), 'utf8')).toBe('FROM scratch');
   });
   it('takes only the folder of an app', () => {
     expect(() => inspect(homedir())).toThrow(/not the folder of one app/);

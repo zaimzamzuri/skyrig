@@ -10,6 +10,7 @@ import { OsVault, memoryEntries } from '@skyrig/credential-vault';
 import { startDaemon } from '@skyrig/daemon';
 import { Redactor } from '@skyrig/logging';
 import { createMcp } from '@skyrig/mcp';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { MockCloud } from '@skyrig/provider-mock';
 
 const PASS = 'a long enough phrase';
@@ -79,10 +80,15 @@ describe('MCP', () => {
       return { failed: r.isError === true, data: JSON.parse(r.content[0]!.text) };
     };
     const names = (await agent.listTools()).tools.map((t) => t.name);
-    expect(names).toHaveLength(15);
+    expect(names).toHaveLength(23);
     expect(names.join()).not.toMatch(/approve|connect|key|shell/);
     const projectId = (await use('create_project', { name: 'shop' })).data.id;
     const blueprintId = (await use('save_blueprint', { manifest: stack })).data.id;
+    expect((await use('list_choices')).data).toMatchObject({ frameworks: expect.arrayContaining([expect.objectContaining({ id: 'laravel', runtime: 'php' })]), readyMade: expect.any(Array) });
+    expect((await use('choose_level', { level: 3, answers: { name: 'mine', runtime: 'ruby', engine: 'postgresql' } })).data.needs).toEqual(['google-cloud-run', 'neon']);
+    expect((await use('list_settings', { projectId })).data).toMatchObject({ names: [] });
+    expect((await use('list_backups', { projectId })).data).toEqual({ backups: null, goBack: null });
+    expect((await use('plan_restore', { projectId })).data.message).toMatch(/either a backup or a time/);
     expect((await use('plan_deployment', { projectId, blueprintId })).data.message).toMatch(/either an image or a directory/);
     const plan = (await use('plan_deployment', { projectId, blueprintId, image: 'example/app:1' })).data;
     expect(plan.next).toContain('has to approve');
@@ -95,6 +101,19 @@ describe('MCP', () => {
     for (let i = 0; i < 100 && op.state !== 'SUCCEEDED'; i++) { await new Promise((r) => setTimeout(r, 10)); op = (await use('get_operation', { operationId })).data; }
     expect(op.state).toBe('SUCCEEDED');
     expect(JSON.stringify([(await use('list_providers')).data, (await use('list_resources', { projectId })).data])).not.toMatch(/mock-key-for-tests|mock-password/);
+    expect((await use('list_operations')).data).toHaveLength(1);
+    expect((await use('get_events', { operationId })).data.length).toBeGreaterThan(0);
     await agent.close();
+  });
+  it('answers at an address too, but only to a key, and not to a browser', async () => {
+    const o = await fetch(`${d.url}/api/v1/setup`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ passphrase: PASS }) }).then(owner);
+    const { key } = await o.post<{ key: string }>('/keys', { label: 'reader', role: 'reader' });
+    const agent = new Client({ name: 'test', version: '1' });
+    await agent.connect(new StreamableHTTPClientTransport(new URL(`${d.url}/mcp`), { requestInit: { headers: { authorization: `Bearer ${key}` } } }) as never);
+    expect((await agent.listTools()).tools).toHaveLength(23);
+    expect(await agent.callTool({ name: 'skyrig_create_project', arguments: { name: 'shop' } })).toMatchObject({ isError: true });
+    await agent.close();
+    const ask = (headers: Record<string, string>) => fetch(`${d.url}/mcp`, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', ...headers }, body: '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' }).then((r) => r.status);
+    expect([await ask({}), await ask({ authorization: `Bearer sky_${'a'.repeat(43)}` }), await ask({ authorization: `Bearer ${key}`, origin: 'https://example.com' })]).toEqual([401, 401, 403]);
   });
 });

@@ -12,6 +12,8 @@ export interface Capability {
   regions: readonly string[];
   engines?: readonly DatabaseEngine[];
   runtimes?: readonly string[];
+  /** Only programs with this runtime can reach it. */
+  only?: string;
   hiddenCosts: readonly string[];
   /** Limits that a person should know and that cost nothing, for example a number of visits a day. */
   notes?: readonly string[];

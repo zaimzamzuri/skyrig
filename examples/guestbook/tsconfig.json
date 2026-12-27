@@ -1,0 +1,1 @@
+{ "compilerOptions": { "jsx": "react-jsx", "jsxImportSource": "hono/jsx", "strict": true, "module": "esnext", "moduleResolution": "bundler", "target": "esnext" } }

@@ -32,7 +32,7 @@ Open *Guided setup*. It leads you all the way: level, questions, clouds, your ap
 |:---|:---|:---|
 | **1. A static site** | Finished pages, close to every visitor | Cloudflare |
 | **2. An app** | A server that sleeps when nobody comes | Google |
-| **3. An app with a database** | MySQL or PostgreSQL, and a place for files if you want | Google, TiDB Cloud or Neon, Cloudflare for files |
+| **3. An app with a database** | MySQL, PostgreSQL or SQLite, and a place for files if you want | Google, TiDB Cloud, Neon or Turso, Cloudflare for files |
 | **4. With offsite backup** | Encrypted copies at another company, by the clock | the same and Backblaze |
 | **5. A complete system** | Two copies in two regions behind one address, and the backup | the same and Cloudflare |
 
@@ -46,6 +46,7 @@ The setup asks for one after the other and shows the steps for each key. The pag
 |:---|:---|
 | **TiDB Cloud** | An [API key](https://docs.pingcap.com/api/tidb-cloud-api-overview/). Enter both halves with a colon between them: `public:private` |
 | **Neon** | A personal or organization [API key](https://neon.com/docs/manage/api-keys) |
+| **Turso** | A [key](https://docs.turso.tech/api-reference/authentication) for one organization. The window shows the line that makes it, with only the rights that Skyrig needs |
 | **Cloudflare** | A [token](https://developers.cloudflare.com/fundamentals/api/get-started/create-token/) that may edit *Workers Scripts*, for a static site or the balancer. For files switch R2 on first, and let the token also edit *Workers R2 Storage* and *Account API Tokens*. The link in the window fills the rights in |
 | **Backblaze** | An [application key](https://secure.backblaze.com/app_keys.htm) for all buckets, with read and write. Enter both halves with a colon between them: `keyID:applicationKey` |
 | **Google Cloud** | A project of its own for Skyrig, with billing switched on and a budget alert. In it a service account, and its [key file](https://docs.cloud.google.com/iam/docs/keys-create-delete). Paste the whole file |
@@ -56,7 +57,7 @@ The Google service account has to switch on services, build the app, keep its im
 
 Open *Deploy*, give a name and the full path of the folder, and choose *Show the plan*. Nothing exists yet. Read it, then *Approve and deploy*.
 
-Skyrig finds out by itself whether a folder holds PHP, Node.js, Python or Go. With a `Dockerfile` in it, that one is used.
+Skyrig finds out by itself what a folder holds. With a `Dockerfile` in it, that one is used. No app of your own yet? Take one of the [examples](../examples).
 
 ### What your app gets
 
@@ -66,17 +67,39 @@ Skyrig finds out by itself whether a folder holds PHP, Node.js, Python or Go. Wi
 | `DB_CONNECTION`, `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD` | the database |
 | `MYSQL_ATTR_SSL_CA` | TiDB Cloud. It accepts only encrypted connections, so your app has to use this file |
 | `DB_SSLMODE`, `DATABASE_URL` | Neon |
+| `DATABASE_URL`, `DATABASE_AUTH_TOKEN`, `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN` | Turso |
+| `DATABASE_URL` | every database, for Ruby and Symfony |
+| `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD` | the database, for Java |
+| `ConnectionStrings__DefaultConnection` | the database, for .NET |
 | `APP_URL` | the address of the balancer, only at level 5 |
 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_DEFAULT_REGION`, `AWS_BUCKET`, `AWS_ENDPOINT`, `AWS_USE_PATH_STYLE_ENDPOINT` | Cloudflare R2 |
 
-These are the names that Laravel uses. Everything else your app needs, like `APP_KEY`, goes under *Settings of the app*, one in each line. What Skyrig makes wins over a pasted value of the same name.
+The names with `DB_` and `AWS_` are the ones that Laravel uses. Everything else your app needs, like `APP_KEY`, goes under *Settings of the app*, one in each line. What Skyrig makes wins over a pasted value of the same name.
 
 ### Good to know
 
 - The app has to listen on the port in `PORT`. The buildpacks of Google do that for you.
 - Files that the app writes to its own disk are gone after a restart. Use the storage.
-- Skyrig does not change your database. Let the app bring its tables up to date when it starts.
+- Laravel, Symfony with Doctrine, Django and Rails bring their tables up to date each time they start. In other apps, let the app do it when it starts, as the examples do.
 - The first visit after a quiet time takes longer, because the app was asleep.
+
+### Frameworks
+
+| Framework | What your folder needs |
+|:---|:---|
+| Laravel | `composer.lock`, and the setting `APP_KEY` |
+| Symfony | `composer.lock`, and the setting `APP_SECRET` |
+| Next.js, Nuxt, NestJS, Express | nothing special. Other Node.js apps start with `npm start` |
+| SvelteKit | `@sveltejs/adapter-node` in its settings |
+| Django | `gunicorn` in `requirements.txt`, your host in `ALLOWED_HOSTS`, and the database read from `DATABASE_URL` |
+| FastAPI, Flask | a `main.py` or `app.py` with an `app` in it |
+| Rails | the setting `SECRET_KEY_BASE`. The `Dockerfile` that Rails makes works as it is |
+| Sinatra and other Rack apps | `config.ru` |
+| Spring Boot | Maven or Gradle, and the driver of the database |
+| ASP.NET Core | .NET 8 or 10, and the driver of the database |
+| SQLite at Turso | `@libsql/client` for Node.js, `libsql` for Python, `go-libsql` or `libsql-client-go` for Go |
+
+So that Google starts the app the right way, Skyrig puts up to four small files into the upload, such as `Procfile` and `skyrig-start.sh`. Your folder stays as it is. If your app has a `Procfile` or a `Dockerfile` of its own, Skyrig adds nothing. A Ruby app gets a small `Dockerfile` instead, because the Ruby builder of Google cannot read the lock file of a new app. For Symfony the names in your `.env` go along, but not what they hold.
 
 ### An app at Cloudflare alone
 
@@ -162,14 +185,26 @@ skyrig logs <deployment>
 
 `skyrig --help` lists the rest. `--json` before a command gives JSON.
 
-## 8. With a coding agent
+## 8. With an AI agent
+
+Every agent that speaks MCP can run Skyrig: Claude Code, Cursor and others. Skyrig has to be running. There are two ways to connect.
+
+**The agent starts a program.** Paste what the second line prints into the MCP settings of your agent:
 
 ```sh
 skyrig login
 skyrig mcp config
 ```
 
-Paste what it prints into the MCP settings of your agent. Skyrig has to be running. The agent can plan and deploy, and gives you a link to the plan. You approve it there.
+**The agent uses an address.** Make a key under *Agents and keys*. For Claude Code the window shows the whole line:
+
+```sh
+claude mcp add --transport http skyrig http://127.0.0.1:8787/mcp --header "Authorization: Bearer <key>"
+```
+
+The address answers on this computer only.
+
+Then say what you want: *"Put this Laravel app online, and keep it free."* The agent looks at the choices, makes a stack, and gives you a link to the plan. You approve it there. After that it deploys, follows the work, and can read the logs if something fails. It cannot approve, connect accounts or see a key.
 
 ## When something goes wrong
 

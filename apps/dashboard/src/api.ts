@@ -34,7 +34,8 @@ export interface Provider { id: string; name: string; isMock: boolean; capabilit
 export interface Stack { id: string; name: string; version: number; isDefault: boolean; manifest: { spec: { compute: { runtime: string; preferredProviders?: string[]; singlePage?: boolean; maxInstances?: number }; database?: { engine: string; preferredProviders?: string[] }; storage?: { preferredProviders?: string[] }; backup?: { preferredProviders?: string[]; every: string; keepDays: number }; balancer?: { preferredProviders?: string[]; mode: string }; region: { preferred: string }; policies: { costMode: string } } } }
 export type Answers = Record<'name' | 'runtime' | 'engine' | 'region' | 'costMode' | 'every' | 'mode', string> & { singlePage: boolean; files: boolean; keepDays: number; copies: number };
 export interface Level { id: number; title: string; grade: string; about: string; adds: string[]; mind: string[]; asks: (keyof Answers)[]; workers?: { asks: (keyof Answers)[]; note: string } }
-export interface Levels { levels: Level[]; answers: Answers; practice: boolean }
+export interface Framework { id: string; name: string; language: string; runtime: string; engine?: string; prepare?: string }
+export interface Levels { levels: Level[]; frameworks: Framework[]; sqlite: string[]; answers: Answers; practice: boolean }
 export interface Backups { every: string; keepDays: number; provider: string; bucket: string; backups: { name: string; at: string; bytes: number }[]; late: boolean }
 export interface Rewind { days: number; provider: string; from: string }
 export interface Preset { id: string; title: string; about: string; manifest: string }

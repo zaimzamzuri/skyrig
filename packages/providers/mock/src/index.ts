@@ -26,7 +26,7 @@ export class MockCloud {
   logLine = 'A line from the stand-in.';
 
   adapter(capabilities: Capability[] = [
-    cap('mock-sql', 'database', { engines: ['mysql', 'postgresql', 'sqlite'] }), cap('mock-files', 'storage'), cap('mock-run', 'compute', { runtimes: ['php', 'node', 'python', 'go', 'docker', 'static', 'workers'], regions: ['singapore', 'us-east', 'jakarta'], neighbours: { singapore: 'jakarta', 'us-east': 'singapore' } }),
+    cap('mock-sql', 'database', { engines: ['mysql', 'postgresql', 'sqlite'] }), cap('mock-files', 'storage'), cap('mock-run', 'compute', { runtimes: ['php', 'node', 'python', 'go', 'java', 'ruby', 'dotnet', 'docker', 'static', 'workers'], regions: ['singapore', 'us-east', 'jakarta'], neighbours: { singapore: 'jakarta', 'us-east': 'singapore' } }),
     cap('mock-backup', 'backup'), cap('mock-front', 'balancer', { regions: ['global'] }),
   ]): ProviderAdapter {
     const act = async <T>(call: string, work: () => T): Promise<T> => {

@@ -7,6 +7,7 @@ import { backblaze } from '@skyrig/provider-backblaze';
 import { cloudflare } from '@skyrig/provider-cloudflare';
 import { BALANCER } from '../packages/providers/cloudflare/src/balancer.ts';
 import { neon } from '@skyrig/provider-neon';
+import { turso } from '@skyrig/provider-turso';
 import type { Context, ProviderAdapter } from '@skyrig/provider-sdk';
 import { tidb } from '@skyrig/provider-tidb';
 
@@ -51,6 +52,22 @@ async function neonApi(plan = 'free') {
     return one ? [200, { project: one }] : [404, { code: 'NOT_FOUND', message: 'x' }];
   });
   return { ...a, projects, adapter: neon({ baseUrl: a.url, sleep }), ctx: { accountId: 'org-1', secret: 'napi_good' } as Context, bad: 'napi_bad' };
+}
+async function tursoApi(org: object = {}, groups: any[] = []) {
+  const all: any[] = []; let keys = 0;
+  const a = await api(({ method, path, body, q }) => {
+    if (q.headers.authorization !== 'Bearer turso_good') return [401, { error: 'token turso_bad is wrong' }];
+    if (path === '/organizations') return [200, [{ name: 'personal', slug: 'mine', type: 'personal', overages: false, plan_id: 'starter', ...org }]];
+    if (path === '/organizations/mine/usage') return [200, { organization: { uuid: 'u', usage: { rows_read: 4200, storage_bytes: 8192 } } }];
+    if (path === '/organizations/mine/groups') { if (method === 'POST') { groups.push({ name: body.name, primary: body.location }); return [200, { group: groups.at(-1) }]; } return [200, { groups }]; }
+    if (path === '/organizations/mine/databases' && method === 'POST') { const g = groups.find((x) => x.name === body.group); if (!g) return [400, { error: 'group not found' }]; all.push({ Name: body.name, DbId: 'd1', Hostname: `${body.name}-mine.turso.test`, primaryRegion: g.primary, group: g.name }); return [200, { database: { DbId: 'd1', Hostname: 'x', Name: body.name } }]; }
+    if (path === '/organizations/mine/databases') return [200, { databases: all }];
+    const one = all.find((d) => path.startsWith(`/organizations/mine/databases/${d.Name}`));
+    if (one && path.endsWith('/auth/tokens')) return [200, { jwt: `jwt-${++keys}` }];
+    if (one && method === 'DELETE') { all.splice(all.indexOf(one), 1); return [200, { database: one.Name }]; }
+    return one ? [200, { database: one }] : [404, { error: 'could not find database' }];
+  });
+  return { ...a, all, groups, adapter: turso({ baseUrl: a.url, sleep }), ctx: { accountId: 'mine', secret: 'turso_good' } as Context, bad: 'turso_bad' };
 }
 async function tidbApi() {
   const clusters: any[] = []; const users = new Map<string, any>(); let looks = 0;
@@ -110,7 +127,7 @@ async function cloudflareApi() {
   return { ...a, buckets, tokens, scripts, uploads, o, d1, rewinds, asked: () => asked, adapter: cloudflare({ baseUrl: a.url, sleep }), ctx: { accountId: 'acc1', secret: 'cfut_goodtoken' } as Context, bad: 'cfut_badtoken1' };
 }
 
-describe.each([['Neon', neonApi, 'database'], ['TiDB Cloud', tidbApi, 'database'], ['Cloudflare', cloudflareApi, 'storage']] as const)('%s keeps the common promises', (_n, make, kind) => {
+describe.each([['Neon', neonApi, 'database'], ['Turso', tursoApi, 'database'], ['TiDB Cloud', tidbApi, 'database'], ['Cloudflare', cloudflareApi, 'storage']] as const)('%s keeps the common promises', (_n, make, kind) => {
   const service = (a: ProviderAdapter) => (kind === 'database' ? a.database! : a.storage!);
   it('knows a good key from a bad one, without repeating the bad one', async () => {
     const w = await make();
@@ -122,12 +139,12 @@ describe.each([['Neon', neonApi, 'database'], ['TiDB Cloud', tidbApi, 'database'
   it('makes a thing, finds it again and removes it', async () => {
     const w = await make();
     const s = service(w.adapter);
-    const full = { ...spec, engine: 'mysql' as const };
+    const full = { ...spec, region: _n === 'Turso' ? 'europe' : spec.region, engine: 'mysql' as const };
     expect(await s.find(w.ctx, full)).toBeNull();
     const made = await s.create(w.ctx, full);
     expect((await s.find(w.ctx, full))?.nativeId).toBe(made.resource.nativeId);
     expect(Object.keys(made.secrets).length).toBeGreaterThan(4);
-    expect(JSON.stringify(made.resource)).not.toContain(made.secrets['DB_PASSWORD'] ?? made.secrets['AWS_SECRET_ACCESS_KEY']);
+    expect(JSON.stringify(made.resource)).not.toContain(made.secrets['DB_PASSWORD'] ?? made.secrets['TURSO_AUTH_TOKEN'] ?? made.secrets['AWS_SECRET_ACCESS_KEY']);
     expect((await w.adapter.inventory(w.ctx)).found).toHaveLength(1);
     const again = await s.credentials(w.ctx, made.resource.nativeId);
     expect(Object.keys(again)).toEqual(Object.keys(made.secrets));
@@ -136,7 +153,7 @@ describe.each([['Neon', neonApi, 'database'], ['TiDB Cloud', tidbApi, 'database'
   });
   it('says "not known" where it cannot know', async () => {
     const w = await make();
-    await service(w.adapter).create(w.ctx, { ...spec, engine: 'mysql' as const });
+    await service(w.adapter).create(w.ctx, { ...spec, region: _n === 'Turso' ? 'europe' : spec.region, engine: 'mysql' as const });
     const q = await w.adapter.quotas(w.ctx);
     expect(q.length).toBeGreaterThan(0);
     for (const m of q) if (m.confidence === 'unknown') expect(m.observedUsage).toBeNull(); else expect(m.observedUsage).not.toBeNull();
@@ -159,6 +176,23 @@ it('Neon: takes storage from the branches, because the number of the project alw
 it('Neon: notices a paid plan', async () => {
   const w = await neonApi('scale');
   expect((await w.adapter.authenticate({ secret: w.ctx.secret }))[0]!.billing).toBe('active');
+});
+it('Turso: makes its first group near the visitors, and after that uses the group that is there', async () => {
+  const w = await tursoApi(); const d = w.adapter.database!;
+  const one = await d.create(w.ctx, { ...spec, region: 'europe', engine: 'sqlite' });
+  expect(w.groups).toEqual([{ name: 'default', primary: 'aws-eu-west-1' }]);
+  expect(one.secrets).toMatchObject({ TURSO_DATABASE_URL: `libsql://${spec.name}-mine.turso.test`, TURSO_AUTH_TOKEN: 'jwt-1', DATABASE_AUTH_TOKEN: 'jwt-1' });
+  expect((await d.create(w.ctx, { ...spec, name: 'other', region: 'tokyo', engine: 'sqlite' })).resource.region).toBe('aws-eu-west-1');
+  expect(w.groups).toHaveLength(1);
+});
+it('Turso: says when use above the free amount is billed, and what it does not know', async () => {
+  const free = await tursoApi(); const paid = await tursoApi({ overages: true, plan_id: 'scaler' });
+  expect((await free.adapter.authenticate({ secret: 'turso_good' }))[0]).toMatchObject({ externalId: 'mine', label: 'mine', billing: 'inactive' });
+  expect((await paid.adapter.authenticate({ secret: 'turso_good' }))[0]!.billing).toBe('active');
+  const q = await free.adapter.quotas(free.ctx);
+  expect(q.find((x) => x.metric === 'rows read')).toMatchObject({ limit: 500_000_000, observedUsage: 4200, overageBehavior: 'hard-stop' });
+  expect(q.find((x) => x.metric === 'rows written')).toMatchObject({ observedUsage: null, confidence: 'unknown' });
+  expect((await paid.adapter.quotas(paid.ctx))[0]).toMatchObject({ limit: null, overageBehavior: 'billed' });
 });
 it('TiDB Cloud: gives the app its own user, asks for TLS and sets no spending limit', async () => {
   const w = await tidbApi();

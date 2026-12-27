@@ -3,8 +3,11 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { z } from 'zod';
+import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
+import { SkyrigClient } from '@skyrig/client';
 import { SkyrigError } from '@skyrig/contracts';
 import type { Logger } from '@skyrig/logging';
+import { createMcp } from '@skyrig/mcp';
 import type { Who } from './auth.ts';
 import { routes, type Call, type Route, type Services } from './routes.ts';
 
@@ -75,6 +78,19 @@ export function createServer(s: Services & { logger: Logger; webDir?: string }):
     if (!p.success) throw new SkyrigError('VALIDATION_FAILED', 'Something in this request is not right.', { details: { issues: p.error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })) } });
     return p.data;
   };
+
+  /** For coding agents that connect to an address instead of starting a program. It takes a key, never the session of a browser, and does what that key may do. */
+  app.post('/mcp', async (q, a) => {
+    const key = /^Bearer (sky_[\w-]{43})$/.exec(q.headers.authorization ?? '')?.[1];
+    if (!key || !s.auth.keyHolder(key)) throw new SkyrigError('AUTH_REQUIRED', 'Send a key of Skyrig as: Authorization: Bearer sky_...');
+    const server = createMcp(new SkyrigClient(`http://127.0.0.1:${q.socket.localPort}`, key), s.version);
+    const transport = new StreamableHTTPServerTransport({ enableJsonResponse: true });
+    a.hijack();
+    a.raw.on('close', () => { void server.close(); });
+    await server.connect(transport as never);
+    await transport.handleRequest(q.raw, a.raw, q.body);
+  });
+  app.route({ method: ['GET', 'DELETE'], url: '/mcp', handler: async (_q, a) => a.code(405).header('allow', 'POST').send() });
 
   if (s.webDir) {
     // The list of files is read once, so an address can only ever name a file that is on it.
