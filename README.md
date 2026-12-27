@@ -31,7 +31,7 @@ curl -fsSL https://zaimzamzuri.my/skyrig/get | sh
 <p align="center"><sub>The overview, with a complete system. Your app hangs from the clouds that carry it.</sub></p>
 
 > [!NOTE]
-> **Where it stands.** Skyrig is days old. Its own tests pass, and the whole way from the first question to a complete system was tried with stand-in clouds. The backup program was tried with a real TiDB and a real PostgreSQL: saved, damaged, put back, compared. The connections to Google, TiDB Cloud, Neon, Cloudflare and Backblaze were written from their official documents and tested against copies of their interfaces. **None of them has been tried with a real account yet**, so expect that something needs a fix. If you try one, [please say how it went](https://github.com/zaimzamzuri/skyrig/issues). What was tested, and what was not: [status](docs/STATUS.md).
+> **Where it stands.** Skyrig is days old. Its own tests pass, and the whole way from the first question to a complete system was tried with stand-in clouds. The backup program was tried with a real TiDB and a real PostgreSQL: saved, damaged, put back, compared. An app for Cloudflare was built with Cloudflare's own tool and run in its own runtime. The connections to Google, TiDB Cloud, Neon, Cloudflare and Backblaze were written from their official documents and tested against copies of their interfaces. **None of them has been tried with a real account yet**, so expect that something needs a fix. If you try one, [please say how it went](https://github.com/zaimzamzuri/skyrig/issues). What was tested, and what was not: [status](docs/STATUS.md).
 >
 > The pictures show the real window with example accounts and example numbers.
 
@@ -90,6 +90,17 @@ The guided setup asks how much you need, and then only what that level needs. It
 
 <p align="center"><sub>The guided setup. Each level says what it adds, and what to know before you choose it.</sub></p>
 
+### JavaScript? Then Cloudflare alone is enough
+
+An app in JavaScript or TypeScript can live in **one Cloudflare account**: the app on Workers, its database on D1, its files on R2. From level 2 on the setup offers it, and asks less.
+
+- **No payment method** without files. App and database stop at their free limit instead of billing.
+- **Close to every visitor.** Cloudflare runs it in its own network, so there is no second copy and no balancer to set up.
+- **Back to any minute** of the last 7 days, after your yes. That stays at Cloudflare. For copies at another company, choose another language.
+- **Your `wrangler.jsonc` is read**, new table files run by themselves, and an app that wants something Skyrig cannot set up is refused with the reason.
+
+PHP cannot run there. It goes to Google, like Python, Go and containers. [How to prepare the app](https://github.com/zaimzamzuri/skyrig/blob/main/docs/GUIDE.md#an-app-at-cloudflare-alone)
+
 ### Backups that were really put back
 
 - **At another company.** If the app, its database and its files are at Google, TiDB Cloud and Cloudflare, the copies are at Backblaze.
@@ -117,11 +128,13 @@ Read from the providers' own pages on **27 and 28 December 2026**. They can chan
 | **Google Cloud Run** | Runs the app | 2 million requests, 180,000 vCPU-seconds and 360,000 GiB-seconds a month | **Yes**, above that. It needs a billing account |
 | **Cloudflare R2** | Files | 10 GB a month | **Yes**, above that. It needs a payment method |
 | **Cloudflare static site** | Finished pages | Visits without a limit | **No.** No card needed |
+| **Cloudflare Workers** | Apps in JavaScript | 100,000 requests a day, together with the balancer | **No.** Above that visitors see an error until midnight UTC. No card needed |
+| **Cloudflare D1** | SQLite for those apps | 5 million rows read and 100,000 written a day | **No.** Above that it answers with an error until midnight UTC. No card needed |
 | **Cloudflare balancer** | Two copies behind one address | 100,000 requests a day | **No.** Above that visitors see an error until midnight UTC. No card needed |
 | **Backblaze B2** | Backups | The first 10 GB | **Yes**, above that, unless you set a cap. No card needed to start |
 
 > [!IMPORTANT]
-> A static site needs no payment method. An app needs a billing account at Google, even when it stays free. Skyrig lets apps sleep when nobody comes and never runs more than one copy unless you say so. That keeps use low, but **it is not a spending limit**: set a budget alert at Google too. If you choose *Never anything that can bill*, Skyrig refuses Google, R2 and Backblaze and says why.
+> A static site needs no payment method, and neither does an app at Cloudflare alone without files. Every other app needs a billing account at Google, even when it stays free. Skyrig lets apps sleep when nobody comes and never runs more than one copy unless you say so. That keeps use low, but **it is not a spending limit**: set a budget alert at Google too. If you choose *Never anything that can bill*, Skyrig refuses Google, R2 and Backblaze and says why.
 
 <picture><source media="(prefers-color-scheme: dark)" srcset=".github/img/limits-dark.webp"><img src=".github/img/limits-light.webp" alt="The page Free limits: a bar for each service. Only Neon tells how much is used. For the others the bar is hatched and the text says: not known."></picture>
 
@@ -137,7 +150,7 @@ Read from the providers' own pages on **27 and 28 December 2026**. They can chan
 
 <p><picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/how-dark.svg"><img src=".github/readme/how-light.svg" width="830" alt="Four steps. 1, Plan: what will be made, where, and why; nothing exists yet. 2, Your yes: only you, and only this exact plan; an agent cannot. 3, Build: database, files, app; after a crash it goes on at the same step. 4, Check: it counts as online when it answers; one click goes back."></picture></p>
 
-A **stack** says what your app needs, for example PHP, MySQL and a place for files. The guided setup writes it from your answers. You can also take one of seven ready-made ones, or write it yourself:
+A **stack** says what your app needs, for example PHP, MySQL and a place for files. The guided setup writes it from your answers. You can also take one of eight ready-made ones, or write it yourself:
 
 ```yaml
 apiVersion: skyrig/v1
@@ -151,7 +164,7 @@ spec:
   region:
     preferred: singapore
   compute:
-    runtime: php                    # php, node, python, go, docker or static
+    runtime: php                    # php, node, python, go, docker, workers or static
     preferredProviders: [google-cloud-run]
   database:
     engine: mysql                   # or postgresql
@@ -272,8 +285,8 @@ Mind: Cloudflare, files: Use above the free amount is billed by the provider.
 Mind: Cloudflare, files: R2 has to be switched on with a payment method. Above 10 GB a month, storage costs $0.0185 per GB-month for new customers from 1 January 2027.
 …
 
-Approve it at http://127.0.0.1:8787/#/plans/f14f9d8d…
-Then run: skyrig apply f14f9d8d…
+Approve it at http://127.0.0.1:8787/#/plans/13854527…
+Then run: skyrig apply 13854527…
 ```
 
 | Command | What it does |
@@ -295,14 +308,14 @@ Put `--json` before a command, and it answers in JSON. For your own programs the
 
 ## Every feature
 
-All 157. If it is on this list, it is in the program and free. [Search them on the website](https://zaimzamzuri.my/skyrig/#features).
+All 169. If it is on this list, it is in the program and free. [Search them on the website](https://zaimzamzuri.my/skyrig/#features).
 
 <details open>
 <summary><b>The guided setup</b> · 8</summary>
 
 - **Five levels.** A static site, an app, an app with a database, one with offsite backup, and a complete system with two copies.
 - **Each says what it adds.** And what to know before you choose it, such as who wants a payment method.
-- **Only the questions that matter.** A static site is one question, a complete system is eight.
+- **Only the questions that matter.** A static site is one question, a complete system is eight, and an app at Cloudflare alone at most three.
 - **One cloud after the other.** With the steps to make each key, and a link to the right page.
 - **The Cloudflare rights are filled in.** The link opens the token page with them. You only press the button.
 - **Raise an app later.** From level 1 to 5, one after another. From level 3 on it keeps its database and its files.
@@ -322,6 +335,23 @@ All 157. If it is on this list, it is in the program and free. [Search them on t
 - **`_headers` and `_redirects`.** Both files steer the site, as Cloudflare describes them.
 - **Only what changed travels.** Files that Cloudflare has already are not sent again.
 - **Back to an earlier version.** One click, as with an app.
+
+</details>
+
+<details>
+<summary><b>An app at Cloudflare alone</b> · 11</summary>
+
+- **JavaScript or TypeScript.** For apps made for Cloudflare Workers, such as those with Hono. PHP, Python and Go go to Google.
+- **One account for everything.** The app on Workers, its database on D1 and its files on R2.
+- **No payment method.** The app and its database stop at their free limit. Only files want a card.
+- **Close to every visitor.** Cloudflare runs the app in its own network, so there is no second copy to set up.
+- **It reads your `wrangler.jsonc`.** Your code finds its database and files under the names that stand there.
+- **Tables come by themselves.** New files in `migrations` run before the new version goes online, each one once.
+- **A wrong table file stops everything.** The version that is online stays as it is.
+- **Pages and program together.** The open files of the app travel with it.
+- **No old build by mistake.** If the code is newer than the build, Skyrig says so.
+- **Honest about the rest.** An app that wants KV, Queues or the like is refused with the reason, and not put online half working.
+- **Back to any minute.** The database remembers the last 7 days. Choose a time, look at the plan, say yes.
 
 </details>
 
@@ -379,7 +409,7 @@ All 157. If it is on this list, it is in the program and free. [Search them on t
 </details>
 
 <details>
-<summary><b>Databases and files</b> · 9</summary>
+<summary><b>Databases and files</b> · 10</summary>
 
 - **MySQL at TiDB Cloud.** For Laravel, LaunchX, Venturi and other apps that speak MySQL. Not every part of MySQL is there.
 - **PostgreSQL at Neon.** With a pooled connection, so that many short visits do not use it up.
@@ -388,6 +418,7 @@ All 157. If it is on this list, it is in the program and free. [Search them on t
 - **A user of its own.** At TiDB Cloud the app gets its own database user that can read and write.
 - **A key for one bucket.** The storage key of an app opens that bucket and nothing else.
 - **Encrypted connections.** Both databases are reached over TLS only.
+- **SQLite at Cloudflare.** The database D1, for apps that live there.
 - **Never swapped.** If your stack asks for MySQL, you never get PostgreSQL instead.
 - **The smallest size.** Neon databases start with the smallest computer, so the free hours last longest.
 
@@ -444,7 +475,7 @@ All 157. If it is on this list, it is in the program and free. [Search them on t
 <summary><b>Stacks</b> · 9</summary>
 
 - **Made by the setup.** Your answers become a stack, and you can change it later.
-- **Seven ready-made stacks.** A static site, PHP with MySQL and files, PHP, Node.js or Python with PostgreSQL, any container, and a complete system.
+- **Eight ready-made stacks.** A static site, JavaScript at Cloudflare alone, PHP with MySQL and files, PHP, Node.js or Python with PostgreSQL, any container, and a complete system.
 - **Your own in YAML.** Edit any stack as text, or bring one in JSON.
 - **A favourite.** It is used whenever you or your agent name none.
 - **Versions.** Saving under the same name makes a new version. Apps that are online do not change.
@@ -520,7 +551,7 @@ All 157. If it is on this list, it is in the program and free. [Search them on t
 - **The daily work.** Start, plan, apply, follow, read logs, stop and go on. Connecting a cloud and approving stay in the window.
 - **JSON for scripts.** Put `--json` before any command.
 - **It waits for the end.** `apply` follows the work and fails if the deployment does.
-- **A REST interface.** 38 calls on your own computer, described in OpenAPI.
+- **A REST interface.** 39 calls on your own computer, described in OpenAPI.
 - **A key for each program.** To plan and deploy, or only to read.
 - **A key for one project.** That program does not even learn that others exist.
 - **Switched off at once.** Each key by itself, at any time.
@@ -617,6 +648,13 @@ Yes, that is level 1. Finished pages, or a built React, Vue or Svelte app, go to
 </details>
 
 <details>
+<summary><b>Can everything run at Cloudflare?</b></summary>
+
+Yes, if the app is made in JavaScript or TypeScript for Cloudflare Workers. The app, its database D1 and its files R2 then live in one account. Without files it needs no payment method. PHP, Python and Go go to Google.
+
+</details>
+
+<details>
 <summary><b>Is the load balancer free?</b></summary>
 
 Yes, up to 100,000 requests a day for your whole Cloudflare account. Skyrig uses a small program there and not the paid product. Above that, visitors see an error until midnight UTC.
@@ -647,7 +685,7 @@ Yes, by Google, Cloudflare R2 or Backblaze, if your app uses more than the free 
 <details>
 <summary><b>Why does a whole app need Google?</b></summary>
 
-A static site does not. For an app, Google Cloud Run is the only server that Skyrig knows today. It needs a billing account even when you stay inside the free part.
+A static site does not. An app in JavaScript can live at Cloudflare alone, without one too. For PHP, Python, Go and containers, Google Cloud Run is the only server that Skyrig knows today. It needs a billing account even when you stay inside the free part.
 
 </details>
 

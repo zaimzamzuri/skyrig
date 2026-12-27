@@ -78,6 +78,36 @@ These are the names that Laravel uses. Everything else your app needs, like `APP
 - Skyrig does not change your database. Let the app bring its tables up to date when it starts.
 - The first visit after a quiet time takes longer, because the app was asleep.
 
+### An app at Cloudflare alone
+
+For apps in JavaScript or TypeScript that are made for Cloudflare Workers. Choose level 2 or higher, and then *JavaScript, at Cloudflare alone*.
+
+1. The folder needs a `wrangler.jsonc`. Skyrig reads from it where the program starts, the open files, and the names of the database and the storage. The IDs in it do not matter: Skyrig makes its own.
+
+   ```jsonc
+   {
+     "name": "my-app",
+     "main": "src/index.ts",
+     "compatibility_date": "2026-12-01",
+     "assets": { "directory": "./public" },
+     "d1_databases": [{ "binding": "DB", "database_name": "my-app", "database_id": "00000000-0000-0000-0000-000000000000" }],
+     "r2_buckets": [{ "binding": "FILES", "bucket_name": "my-app" }]
+   }
+   ```
+
+2. If the app uses TypeScript or packages, build it first. This publishes nothing:
+
+   ```sh
+   npx wrangler deploy --dry-run --outdir worker-build
+   ```
+
+   With the Vite plugin of Cloudflare, `npm run build` is enough. One JavaScript file without packages needs no build.
+
+3. Tables go into `migrations`, as files like `0001_people.sql`. Skyrig runs those that the database has not seen, before the new version goes online.
+4. To read the lines of the app in Skyrig, add the right *Workers Observability, Read* to your Cloudflare key.
+
+Skyrig sets up D1 and R2. An app that asks for KV, Queues, Durable Objects or work by the clock is refused with the reason.
+
 ## 5. Backups
 
 At level 4 and 5 the page of the app has a part called *Backups*.
@@ -87,6 +117,10 @@ At level 4 and 5 the page of the app has a part called *Backups*.
 **To put one back**, choose *Put this one back*. You get a plan that says which data goes away, and nothing happens before you approve it. The data of that moment is saved first, so you can also come back. Visitors can see errors while it runs.
 
 What is saved: the whole database each time, and the files that are new. A file that the app deletes stays in the backup.
+
+### Go back in time at Cloudflare
+
+An app at Cloudflare alone has no copy at another company. Its database can go back to any minute of the last 7 days: open the app, choose a day and time under *Going back in time*, and approve the plan. What was written later goes away, and for 7 days you can come back to it the same way. This does not help if the Cloudflare account itself is lost.
 
 ### Open a backup without Skyrig
 

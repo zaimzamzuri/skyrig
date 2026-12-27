@@ -6,7 +6,7 @@ This list is the source for the README and the website. What was tested, and how
 
 - **Five levels.** A static site, an app, an app with a database, one with offsite backup, and a complete system with two copies.
 - **Each says what it adds.** And what to know before you choose it, such as who wants a payment method.
-- **Only the questions that matter.** A static site is one question, a complete system is eight.
+- **Only the questions that matter.** A static site is one question, a complete system is eight, and an app at Cloudflare alone at most three.
 - **One cloud after the other.** With the steps to make each key, and a link to the right page.
 - **The Cloudflare rights are filled in.** The link opens the token page with them. You only press the button.
 - **Raise an app later.** From level 1 to 5, one after another. From level 3 on it keeps its database and its files.
@@ -23,6 +23,20 @@ This list is the source for the README and the website. What was tested, and how
 - **`_headers` and `_redirects`.** Both files steer the site, as Cloudflare describes them.
 - **Only what changed travels.** Files that Cloudflare has already are not sent again.
 - **Back to an earlier version.** One click, as with an app.
+
+## An app at Cloudflare alone
+
+- **JavaScript or TypeScript.** For apps made for Cloudflare Workers, such as those with Hono. PHP, Python and Go go to Google.
+- **One account for everything.** The app on Workers, its database on D1 and its files on R2.
+- **No payment method.** The app and its database stop at their free limit. Only files want a card.
+- **Close to every visitor.** Cloudflare runs the app in its own network, so there is no second copy to set up.
+- **It reads your `wrangler.jsonc`.** Your code finds its database and files under the names that stand there.
+- **Tables come by themselves.** New files in `migrations` run before the new version goes online, each one once.
+- **A wrong table file stops everything.** The version that is online stays as it is.
+- **Pages and program together.** The open files of the app travel with it.
+- **No old build by mistake.** If the code is newer than the build, Skyrig says so.
+- **Honest about the rest.** An app that wants KV, Queues or the like is refused with the reason, and not put online half working.
+- **Back to any minute.** The database remembers the last 7 days. Choose a time, look at the plan, say yes.
 
 ## Two copies and a balancer
 
@@ -77,6 +91,7 @@ This list is the source for the README and the website. What was tested, and how
 - **A user of its own.** At TiDB Cloud the app gets its own database user that can read and write.
 - **A key for one bucket.** The storage key of an app opens that bucket and nothing else.
 - **Encrypted connections.** Both databases are reached over TLS only.
+- **SQLite at Cloudflare.** The database D1, for apps that live there.
 - **Never swapped.** If your stack asks for MySQL, you never get PostgreSQL instead.
 - **The smallest size.** Neon databases start with the smallest computer, so the free hours last longest.
 
@@ -121,7 +136,7 @@ This list is the source for the README and the website. What was tested, and how
 ## Stacks
 
 - **Made by the setup.** Your answers become a stack, and you can change it later.
-- **Seven ready-made stacks.** A static site, PHP with MySQL and files, PHP, Node.js or Python with PostgreSQL, any container, and a complete system.
+- **Eight ready-made stacks.** A static site, JavaScript at Cloudflare alone, PHP with MySQL and files, PHP, Node.js or Python with PostgreSQL, any container, and a complete system.
 - **Your own in YAML.** Edit any stack as text, or bring one in JSON.
 - **A favourite.** It is used whenever you or your agent name none.
 - **Versions.** Saving under the same name makes a new version. Apps that are online do not change.
@@ -182,7 +197,7 @@ This list is the source for the README and the website. What was tested, and how
 - **The daily work.** Start, plan, apply, follow, read logs, stop and go on. Connecting a cloud and approving stay in the window.
 - **JSON for scripts.** Put `--json` before any command.
 - **It waits for the end.** `apply` follows the work and fails if the deployment does.
-- **A REST interface.** 38 calls on your own computer, described in OpenAPI.
+- **A REST interface.** 39 calls on your own computer, described in OpenAPI.
 - **A key for each program.** To plan and deploy, or only to read.
 - **A key for one project.** That program does not even learn that others exist.
 - **Switched off at once.** Each key by itself, at any time.

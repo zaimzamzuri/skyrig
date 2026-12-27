@@ -1,5 +1,17 @@
 # Changes
 
+## 0.3.0 (28 December 2026)
+
+A whole app at Cloudflare alone, and everything from 0.2.0, which was never published.
+
+- Apps in JavaScript or TypeScript can live at Cloudflare alone: the app on Workers, its database on D1, its files on R2. One account, and without files no payment method
+- The guided setup has it as a choice from level 2 on, and asks fewer questions then
+- Skyrig reads the `wrangler.jsonc` of the app, runs its new table files, and gives it the database, files and settings by the names that its code uses
+- The D1 database can be put back to any minute of the last 7 days, with a plan that you approve
+- Fixed: the page of an app without a backup did not open
+
+An app that was built by Cloudflare's own tool was read by Skyrig and run in Cloudflare's own runtime. No cloud was tried with a real account yet.
+
 ## 0.2.0 (28 December 2026)
 
 From a static site to a complete system.

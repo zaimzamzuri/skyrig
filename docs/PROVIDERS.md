@@ -21,6 +21,15 @@ For a static site, the balancer and the backups:
 | Payment method | no | no | not to start | **billing account** |
 | Source | [static assets](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/) | [limits](https://developers.cloudflare.com/workers/platform/limits/) | [pricing](https://www.backblaze.com/cloud-storage/pricing) | [scheduler](https://cloud.google.com/scheduler/pricing), [jobs](https://cloud.google.com/run/pricing) |
 
+| | Cloudflare Workers | Cloudflare D1 |
+|:---|:---|:---|
+| Used for | Apps in JavaScript | Their database, which is SQLite |
+| Free | 100,000 requests a day for the whole account, 10 ms of computing for each | 5 million rows read and 100,000 rows written a day, 500 MB in one database, 5 GB in all, 10 databases |
+| Above it | Visitors see an error until midnight UTC | The database answers with an error until midnight UTC |
+| Payment method | No | No |
+| Going back | To an earlier version | To any minute of the last 7 days |
+| Source | [limits](https://developers.cloudflare.com/workers/platform/limits/) | [pricing](https://developers.cloudflare.com/d1/platform/pricing/), [limits](https://developers.cloudflare.com/d1/platform/limits/) |
+
 ## The small print
 
 - **Two copies are two apps for Google.** Both use the same free amount.
