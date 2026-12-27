@@ -6,7 +6,7 @@ import type { Store } from '@skyrig/persistence';
 import type { ProviderAdapter } from '@skyrig/provider-sdk';
 import type { Auth, Who } from './auth.ts';
 
-export interface Services { engine: Engine; store: Store; auth: Auth; adapters: readonly ProviderAdapter[]; version: string }
+export interface Services { engine: Engine; store: Store; auth: Auth; adapters: readonly ProviderAdapter[]; version: string; mcp?: { command: string; args: string[] } }
 export interface Call<B = unknown> { who: Who; params: Record<string, string>; query: Record<string, string>; body: B; key: string | undefined; requestId: string }
 export interface Route {
   method: 'GET' | 'POST'; path: string; summary: string;
@@ -22,7 +22,7 @@ const Source = z.union([
   z.strictObject({ directory: z.string().min(1).max(1000) }),
 ]);
 
-export function routes({ engine, store, auth, adapters, version }: Services): Route[] {
+export function routes({ engine, store, auth, adapters, version, mcp }: Services): Route[] {
   const db = store.db;
   /** A key made for one project sees that project and nothing else, not even that others exist. */
   const mine = (who: Who, projectId: unknown): void => {
@@ -34,7 +34,7 @@ export function routes({ engine, store, auth, adapters, version }: Services): Ro
   const operation = (who: Who, opId: string) => { const o = engine.operation(opId); mine(who, o.projectId); return o; };
 
   return [
-    route({ method: 'GET', path: '/health', role: 'anyone', summary: 'Is Skyrig running?', run: () => ({ status: 'ok', version, setUp: auth.isSetUp }) }),
+    route({ method: 'GET', path: '/health', role: 'anyone', summary: 'Is Skyrig running?', run: () => ({ status: 'ok', version, setUp: auth.isSetUp, paused: engine.paused }) }),
     route({
       method: 'GET', path: '/providers', role: 'reader', summary: 'Every provider Skyrig can use, and the connected accounts',
       run: () => {
@@ -64,6 +64,9 @@ export function routes({ engine, store, auth, adapters, version }: Services): Ro
         return engine.saveBlueprint(c.who, JSON.stringify(doc), doc);
       },
     }),
+    route({ method: 'POST', path: '/blueprints/:id/default', role: 'owner', summary: 'Make this stack the favourite one', run: (c) => { engine.setDefault(c.who, c.params['id']!, c.requestId); return {}; } }),
+    route({ method: 'POST', path: '/pause', role: 'owner', summary: 'The stop switch: no changes in any cloud until the owner allows them again; apps stay online', body: z.strictObject({ on: z.boolean() }), run: (c) => { engine.setPaused(c.who, c.body.on, c.requestId); return { paused: engine.paused }; } }),
+    route({ method: 'GET', path: '/mcp-config', role: 'owner', summary: 'Settings for coding agents', run: () => ({ mcpServers: { skyrig: mcp ?? { command: 'skyrig', args: ['mcp', 'serve'] } } }) }),
     route({
       method: 'GET', path: '/projects', role: 'reader', summary: 'Projects',
       run: (c) => (db.prepare('SELECT id, name, created_at createdAt FROM projects ORDER BY name').all() as { id: string }[]).filter((p) => c.who.projectId === null || p.id === c.who.projectId),
@@ -75,7 +78,7 @@ export function routes({ engine, store, auth, adapters, version }: Services): Ro
     }),
     route({
       method: 'POST', path: '/plans', role: 'agent', summary: 'Work out what a deployment would do; creates nothing',
-      body: z.strictObject({ projectId: id, blueprintId: id, environment: z.string().default('production'), source: Source }),
+      body: z.strictObject({ projectId: id, blueprintId: id.optional(), environment: z.string().default('production'), source: Source }),
       run: (c) => { mine(c.who, c.body.projectId); return engine.plan(c.who, c.body); },
     }),
     route({ method: 'GET', path: '/plans/:id', role: 'reader', summary: 'One plan', run: (c) => { const p = engine.getPlan(c.params['id']!); mine(c.who, p.body.projectId); return p; } }),

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
@@ -33,15 +34,24 @@ function askSecret(question: string): Promise<string> {
     stdin.on('data', on);
   });
 }
-const webDir = fileURLToPath(new URL('../../dashboard/dist', import.meta.url));
+/** Opens our own address in the browser of this computer. Without one, the address above is enough. */
+function openWindow(url: string): void {
+  const [command, args] = process.platform === 'win32' ? ['rundll32', ['url.dll,FileProtocolHandler', url]] : process.platform === 'darwin' ? ['open', [url]] : ['xdg-open', [url]];
+  const child = spawn(command as string, args as string[], { stdio: 'ignore', detached: true, windowsHide: true });
+  child.on('error', () => undefined); child.unref();
+}
+// Beside the packed program, or in the source tree.
+const webDir = ['./web', '../../dashboard/dist'].map((p) => fileURLToPath(new URL(p, import.meta.url))).find((p) => existsSync(p));
+const self = { command: process.execPath, args: ['--disable-warning=ExperimentalWarning', fileURLToPath(import.meta.url)] };
 process.exitCode = await runCli(process.argv.slice(2), {
-  home: homeDir(), vault: new OsVault(await osEntries(), new Redactor()), version: VERSION, askSecret,
+  self, home: homeDir(), vault: new OsVault(await osEntries(), new Redactor()), version: VERSION, askSecret,
   out: (t) => process.stdout.write(`${t}\n`), err: (t) => process.stderr.write(`${t}\n`),
-  serve: async (port) => {
+  serve: async (port, open) => {
     // The stand-in only appears when somebody asks for it, so nobody mistakes it for a cloud.
     const adapters = [google(), tidb(), neon(), cloudflare(), ...(process.env['SKYRIG_STAND_IN'] === '1' ? [Object.assign(new MockCloud(), { alwaysHealthy: true }).adapter()] : [])];
-    const d = await startDaemon({ port, adapters, ...(existsSync(webDir) ? { webDir } : {}) });
+    const d = await startDaemon({ port, adapters, mcp: { command: self.command, args: [...self.args, 'mcp', 'serve'] }, ...(webDir ? { webDir } : {}) });
     process.stdout.write(`Skyrig is running at ${d.url}\nStop it with Ctrl+C. Apps that are online stay online.\n`);
+    if (open) openWindow(d.url);
     await new Promise<void>((r) => { process.once('SIGINT', () => r()); process.once('SIGTERM', () => r()); });
     await d.stop();
   },

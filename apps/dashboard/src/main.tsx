@@ -43,7 +43,7 @@ function Overview() {
   const linked = providers.data.filter((p) => p.accounts.some((a) => a.status === 'connected'));
   const newest = [...new Map([...apps.data].reverse().map((a) => [`${a.projectId}/${a.environment}`, a])).values()].reverse();
   const nameOf = (id: string) => projects.data?.find((p) => p.id === id)?.name ?? 'app';
-  const todo = linked.length === 0 ? ['Connect your first cloud account', '/clouds'] : stacks.data.length === 0 ? ['Choose a stack', '/stacks'] : ['Deploy an app', '/deploy'];
+  const todo = stacks.data.length === 0 ? ['Set up Skyrig', '/setup'] : linked.length === 0 ? ['Connect your first cloud account', '/clouds'] : ['Deploy an app', '/deploy'];
   return <>
     <Head title="Overview" text={linked.length === 0 ? 'Skyrig runs on this computer. Your apps run on your own cloud accounts and stay online when this computer is off.' : ''}><a className="button go" href={`#${todo[1]}`}>{todo[0]}</a></Head>
     {newest.length === 0 && <Rig title="Your app" empty note="Nothing is deployed yet. This is how it will hang together." points={[{ label: 'TiDB Cloud', small: 'Database', real: false }, { label: 'Google Cloud Run', small: 'App', real: false }, { label: 'Cloudflare R2', small: 'Files', real: false }]} />}
@@ -70,9 +70,30 @@ function AppPage({ id }: { id: string }) {
     <section className="panel"><div className="row between"><h2>Latest lines</h2><button onClick={logs.reload}>Look again</button></div><Problem of={logs.error} />{logs.data && <pre>{logs.data.map((l) => `${l.at}  ${l.text}`).join('\n') || 'The app wrote nothing yet.'}</pre>}</section></>;
 }
 
+function Setup() {
+  const [f, set] = useState({ runtime: 'php', database: 'mysql', files: 'no', region: 'singapore', costMode: 'free-tier-optimized', name: 'my-stack' }); const { busy, error, act } = useAct();
+  const Pick = ({ k, title, of }: { k: keyof typeof f; title: string; of: [string, string, string?][] }) => <fieldset className="panel"><legend>{title}</legend><div className="cards tight">{of.map(([v, t, about]) => <label key={v} className="pick"><input type="radio" name={k} value={v} checked={f[k] === v} onChange={() => set({ ...f, [k]: v })} /><span>{t}{about && <small>{about}</small>}</span></label>)}</div></fieldset>;
+  const save = (e: FormEvent) => { e.preventDefault(); void act(async () => {
+    const spec = { policies: { costMode: f.costMode }, region: { preferred: f.region }, compute: { runtime: f.runtime, preferredProviders: ['google-cloud-run'] },
+      ...(f.database === 'none' ? {} : { database: { engine: f.database, preferredProviders: [f.database === 'mysql' ? 'tidb-cloud' : 'neon'] } }), ...(f.files === 'yes' ? { storage: { preferredProviders: ['cloudflare-r2'] } } : {}) };
+    const r = await api<{ id: string }>('/blueprints', { manifest: JSON.stringify({ apiVersion: 'skyrig/v1', kind: 'StackBlueprint', metadata: { name: f.name, version: 1 }, spec }) });
+    await api(`/blueprints/${r.id}/default`, {}); go('/clouds');
+  }); };
+  return <><Head title="Set up Skyrig" text="Six short questions. The answers become your favourite stack, and you can change it at any time. Nothing is created in a cloud." /><form className="stack" onSubmit={save}>
+    {Pick({ k: 'runtime', title: 'What do you build with?', of: [['php', 'PHP'], ['node', 'Node.js'], ['python', 'Python'], ['go', 'Go'], ['docker', 'A container']] })}
+    {Pick({ k: 'database', title: 'Which database?', of: [['mysql', 'MySQL', 'TiDB Cloud'], ['postgresql', 'PostgreSQL', 'Neon'], ['none', 'None']] })}
+    {Pick({ k: 'files', title: 'Does the app keep files, like uploaded pictures?', of: [['no', 'No'], ['yes', 'Yes', 'Cloudflare R2. It needs a payment method.']] })}
+    {Pick({ k: 'region', title: 'Where are your visitors?', of: [['singapore', 'Southeast Asia', 'Singapore'], ['us-east', 'America, east'], ['us-west', 'America, west'], ['europe', 'Europe']] })}
+    {Pick({ k: 'costMode', title: 'How careful with money?', of: [['free-tier-optimized', 'Stay in the free amounts', 'The provider can bill what goes above them. You see that before you approve.'], ['strict-zero', 'Never anything that can bill', 'Skyrig refuses every such service. Today that includes the only app server it knows, so it can plan no whole app this way.']] })}
+    <section className="panel"><label>Name of the stack<input value={f.name} onChange={(e) => set({ ...f, name: e.target.value })} required pattern="[a-z0-9][a-z0-9\-]{0,62}" title="Small letters, digits and hyphens" /></label><Problem of={error} /><div><button className="go" disabled={busy}>Save and choose clouds</button></div></section></form></>;
+}
+
 function Clouds() {
-  const { data, error, reload } = useApi<Provider[]>('/providers');
-  return <><Head title="Clouds" text="Connect accounts that you own. Keys go into the key store of this computer, and no program can read them back from Skyrig." /><Problem of={error} /><div className="cards">{data?.map((p) => <Cloud key={p.id} p={p} reload={reload} />)}</div></>;
+  const { data, error, reload } = useApi<Provider[]>('/providers'); const stacks = useApi<Stack[]>('/blueprints');
+  const mine = stacks.data?.find((s) => s.isDefault); const spec = mine?.manifest.spec;
+  const wanted = [spec?.compute, spec?.database, spec?.storage].flatMap((x) => x?.preferredProviders?.[0] ?? []);
+  const missing = wanted.filter((w) => data?.some((p) => p.id === w && !p.accounts.some((a) => a.status === 'connected')));
+  return <><Head title="Clouds" text="Connect accounts that you own. Keys go into the key store of this computer, and no program can read them back from Skyrig." /><Problem of={error} />{mine && missing.length > 0 && <div className="note">Your favourite stack, {mine.name}, still needs: {missing.map((m) => data?.find((p) => p.id === m)?.name ?? m).join(', ')}.</div>}{mine && data && missing.length === 0 && <div className="note good">Everything your favourite stack needs is connected. <a href="#/deploy">Deploy an app</a></div>}<div className="cards">{data?.map((p) => <Cloud key={p.id} p={p} reload={reload} />)}</div></>;
 }
 function Cloud({ p, reload }: { p: Provider; reload: () => void }) {
   const [open, setOpen] = useState(false); const [secret, setSecret] = useState(''); const { busy, error, act } = useAct();
@@ -94,9 +115,9 @@ function Cloud({ p, reload }: { p: Provider; reload: () => void }) {
 function Stacks() {
   const saved = useApi<Stack[]>('/blueprints'); const presets = useApi<Preset[]>('/presets'); const [text, setText] = useState<string>(); const { busy, error, act } = useAct();
   const save = (manifest: string) => act(async () => { await api('/blueprints', { manifest }); setText(undefined); saved.reload(); });
-  if (text !== undefined) return <><Head title="Edit the stack" text="A name that exists already gets a new version. Apps that are online do not change." /><form className="form" style={{ maxWidth: 760 }} onSubmit={(e) => { e.preventDefault(); void save(text); }}><label>Stack, written in YAML<textarea value={text} onChange={(e) => setText(e.target.value)} spellCheck={false} /></label><Problem of={error} /><div className="row"><button className="go" disabled={busy}>Save the stack</button><button type="button" className="quiet" onClick={() => setText(undefined)}>Cancel</button></div></form></>;
-  return <><Head title="Stacks" text="A stack says which kind of database, storage and server an app gets. It never holds a password." /><Problem of={error ?? saved.error} />
-    {saved.data && saved.data.length > 0 && <section className="panel"><h2>Yours</h2><ul className="list">{saved.data.map((s) => <li key={s.id}><span><strong>{s.name}</strong> <span className="soft">version {s.version}: {[s.manifest.spec.compute.runtime, s.manifest.spec.database?.engine, s.manifest.spec.storage ? 'files' : undefined].filter(Boolean).join(', ')}</span></span><span className="row"><button onClick={() => setText(JSON.stringify(s.manifest, null, 2))}>Edit</button><a className="button" href="#/deploy">Deploy</a></span></li>)}</ul></section>}
+  if (text !== undefined) return <><Head title="Edit the stack" text="A name that exists already gets a new version, and a new name makes a copy. This text holds no secrets, so you can share it. Apps that are online do not change." /><form className="form" style={{ maxWidth: 760 }} onSubmit={(e) => { e.preventDefault(); void save(text); }}><label>Stack, written in YAML<textarea value={text} onChange={(e) => setText(e.target.value)} spellCheck={false} /></label><Problem of={error} /><div className="row"><button className="go" disabled={busy}>Save the stack</button><button type="button" className="quiet" onClick={() => setText(undefined)}>Cancel</button></div></form></>;
+  return <><Head title="Stacks" text="A stack says which kind of database, storage and server an app gets. It never holds a password."><a className="button" href="#/setup">Answer questions instead</a></Head><Problem of={error ?? saved.error} />
+    {saved.data && saved.data.length > 0 && <section className="panel"><h2>Yours</h2><ul className="list">{saved.data.map((s) => <li key={s.id}><span><strong>{s.name}</strong> {s.isDefault && <span className="tag good">Favourite</span>} <span className="soft">version {s.version}: {[s.manifest.spec.compute.runtime, s.manifest.spec.database?.engine, s.manifest.spec.storage ? 'files' : undefined].filter(Boolean).join(', ')}</span></span><span className="row">{!s.isDefault && <button disabled={busy} onClick={() => void act(async () => { await api(`/blueprints/${s.id}/default`, {}); saved.reload(); })}>Make it my favourite</button>}<button onClick={() => setText(JSON.stringify(s.manifest, null, 2))}>Edit or copy</button><a className="button" href="#/deploy">Deploy</a></span></li>)}</ul></section>}
     <section className="cards">{presets.data?.map((p) => <article className="panel" key={p.id}><h2>{p.title}</h2><p className="soft">{p.about}</p><div className="row"><button className="go" disabled={busy} onClick={() => void save(p.manifest)}>Save this stack</button><button disabled={busy} onClick={() => setText(p.manifest)}>Change it first</button></div></article>)}</section></>;
 }
 
@@ -105,16 +126,16 @@ function Deploy() {
   const [f, set] = useState({ name: '', stack: '', from: 'directory', place: '', environment: 'production' });
   const on = (k: keyof typeof f) => (e: { target: { value: string } }) => set({ ...f, [k]: e.target.value });
   if (!stacks.data || !projects.data) return <Problem of={stacks.error ?? projects.error} />;
-  if (stacks.data.length === 0) return <><Head title="Deploy an app" text="Choose a stack first. It says what the app needs." /><div><a className="button go" href="#/stacks">Choose a stack</a></div></>;
+  if (stacks.data.length === 0) return <><Head title="Deploy an app" text="Choose a stack first. It says what the app needs." /><div className="row"><a className="button go" href="#/setup">Answer six questions</a><a className="button" href="#/stacks">See ready-made ones</a></div></>;
   const submit = (e: FormEvent) => { e.preventDefault(); void act(async () => {
     const projectId = projects.data!.find((p) => p.name === f.name)?.id ?? (await api<{ id: string }>('/projects', { name: f.name })).id;
     projects.reload();
-    const plan = await api<Plan>('/plans', { projectId, blueprintId: f.stack || stacks.data![0]!.id, environment: f.environment, source: { [f.from]: f.place.trim() } });
+    const plan = await api<Plan>('/plans', { projectId, blueprintId: f.stack || (stacks.data!.find((s) => s.isDefault) ?? stacks.data![0])!.id, environment: f.environment, source: { [f.from]: f.place.trim() } });
     go(`/plans/${plan.id}`);
   }); };
   return <><Head title="Deploy an app" text="First you see the plan. Nothing is created before you approve it." /><form className="form panel" onSubmit={submit}>
     <label>Name<input value={f.name} onChange={on('name')} list="projects" placeholder="my-shop" required pattern="[a-z][a-z0-9\-]{0,23}" title="Small letters, digits and hyphens, at most 24" /><datalist id="projects">{projects.data.map((p) => <option key={p.id} value={p.name} />)}</datalist></label>
-    <label>Stack<select value={f.stack} onChange={on('stack')}>{stacks.data.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+    <label>Stack<select value={f.stack || (stacks.data.find((s) => s.isDefault) ?? stacks.data[0])!.id} onChange={on('stack')}>{stacks.data.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
     <label>The app is<select value={f.from} onChange={on('from')}><option value="directory">a folder on this computer</option><option value="image">a ready container image</option></select></label>
     <label>{f.from === 'directory' ? 'Full path of the folder' : 'Image'}<input value={f.place} onChange={on('place')} placeholder={f.from === 'directory' ? 'C:\\projects\\my-shop' : 'registry.example/my-shop:1.0'} required />{f.from === 'directory' && <small>Files with secrets, like .env, are never uploaded.</small>}</label>
     <label>Environment<input value={f.environment} onChange={on('environment')} required pattern="[a-z][a-z0-9\-]{0,11}" /></label>
@@ -162,9 +183,10 @@ function Limits() {
       <p>{used === null ? 'Used: not known' : `Used: ${num(used, m.unit)}`}{m.limit !== null && ` of ${num(m.limit, m.unit)}`}</p>{m.resetAt && <p className="soft">Starts again {when(m.resetAt)}</p>}</section>; })}</div></>;
 }
 function Agents() {
+  const config = useApi<unknown>('/mcp-config');
   const keys = useApi<{ id: string; label: string; role: string; createdAt: string; revokedAt: string | null }[]>('/keys'); const [label, setLabel] = useState(''); const [role, setRole] = useState('agent'); const [made, setMade] = useState<string>(); const { busy, error, act } = useAct();
   return <><Head title="Agents and keys" text="Coding agents can plan and deploy with Skyrig. Only you can approve, here in this window." />
-    <section className="panel"><h2>Connect Claude Code, Cursor and others</h2><p className="soft">Run <code>skyrig login</code> once, then add this to the MCP settings of your agent.</p><pre>{JSON.stringify({ mcpServers: { skyrig: { command: 'skyrig', args: ['mcp', 'serve'] } } }, null, 2)}</pre></section>
+    <section className="panel"><h2>Connect Claude Code, Cursor and others</h2><p className="soft">Run <code>skyrig login</code> once in a terminal, then add this to the MCP settings of your agent.</p>{config.data !== undefined && <pre>{JSON.stringify(config.data, null, 2)}</pre>}</section>
     <section className="panel"><h2>Keys for other programs</h2><form className="form" onSubmit={(e) => { e.preventDefault(); void act(async () => { setMade((await api<{ key: string }>('/keys', { label, role })).key); setLabel(''); keys.reload(); }); }}><label>Name<input value={label} onChange={(e) => setLabel(e.target.value)} required maxLength={60} /></label><label>It may<select value={role} onChange={(e) => setRole(e.target.value)}><option value="agent">plan, and deploy what you approved</option><option value="reader">only read</option></select></label><div><button disabled={busy}>Make a key</button></div></form>
       {made && <div className="note"><p>Copy it now. It is not shown again.</p><p className="mono wrap">{made}</p></div>}<Problem of={error ?? keys.error} />
       <ul className="list">{keys.data?.map((k) => <li key={k.id}><span>{k.label} <span className="soft">{k.role === 'agent' ? 'plans and deploys' : 'reads'}, {when(k.createdAt)}</span></span>{k.revokedAt ? <span className="tag">Switched off</span> : <button disabled={busy} onClick={() => void act(async () => { await api(`/keys/${k.id}/revoke`, {}); keys.reload(); })}>Switch off</button>}</li>)}</ul></section></>;
@@ -184,6 +206,11 @@ function Door({ setUp, done }: { setUp: boolean; done: () => void }) {
     {differ && <div className="note bad">The two are not the same.</div>}<Problem of={error} /><button className="go" disabled={busy || differ}>{setUp ? 'Sign in' : 'Start'}</button></form></div>;
 }
 const PAGES: [string, string, () => ReactNode][] = [['/', 'Overview', () => <Overview />], ['/deploy', 'Deploy', () => <Deploy />], ['/work', 'Work', () => <Work />], ['/stacks', 'Stacks', () => <Stacks />], ['/clouds', 'Clouds', () => <Clouds />], ['/limits', 'Free limits', () => <Limits />], ['/agents', 'Agents and keys', () => <Agents />], ['/record', 'Record', () => <Log />]];
+function StopSwitch() {
+  const h = useApi<{ paused: boolean }>('/health', 10_000); const { busy, act } = useAct(); const on = h.data?.paused === true;
+  const flip = () => { if (on || confirm('Stop all changes? Running work ends after its current step. Apps that are online stay online.')) void act(async () => { await api('/pause', { on: !on }); h.reload(); }); };
+  return <>{on && <div className="note bad" role="status">All changes are stopped. Apps that are online stay online.</div>}<button className={on ? 'go' : ''} disabled={busy || !h.data} onClick={flip}>{on ? 'Allow changes again' : 'Stop all changes'}</button></>;
+}
 function App() {
   const [path, setPath] = useState(location.hash.slice(1) || '/'); const [door, setDoor] = useState<'?' | 'new' | 'closed' | 'open'>('?'); const [failed, setFailed] = useState<ApiError>();
   const [theme, setTheme] = useState(localStorage.getItem('theme') ?? 'system');
@@ -198,9 +225,9 @@ function App() {
   if (door === '?') return null;
   if (door !== 'open') return <Door setUp={door === 'closed'} done={() => setDoor('open')} />;
   const [, kind, id] = path.split('/');
-  const page = kind === 'plans' && id ? <PlanPage key={id} id={id} /> : kind === 'operations' && id ? <OperationPage key={id} id={id} /> : kind === 'apps' && id ? <AppPage key={id} id={id} /> : (PAGES.find(([p]) => p === path) ?? PAGES[0]!)[2]();
-  const here = kind === 'apps' ? '/' : kind === 'plans' ? '/deploy' : kind === 'operations' ? '/work' : path;
+  const page = kind === 'plans' && id ? <PlanPage key={id} id={id} /> : kind === 'operations' && id ? <OperationPage key={id} id={id} /> : kind === 'setup' ? <Setup /> : kind === 'apps' && id ? <AppPage key={id} id={id} /> : (PAGES.find(([p]) => p === path) ?? PAGES[0]!)[2]();
+  const here = kind === 'apps' || kind === 'setup' ? '/' : kind === 'plans' ? '/deploy' : kind === 'operations' ? '/work' : path;
   return <div className="shell"><div className="side"><a className="brand" href="#/"><img src="/mark.svg" alt="" />Skyrig</a><nav aria-label="Main">{PAGES.map(([p, t]) => <a key={p} href={`#${p}`} aria-current={p === here ? 'page' : undefined}>{t}</a>)}</nav>
-    <footer><label><small>Colours</small><select value={theme} onChange={(e) => setTheme(e.target.value)}><option value="system">Like this computer</option><option value="light">Light</option><option value="dark">Dark</option></select></label><button className="quiet" onClick={() => void api('/session/end', {}).finally(() => setDoor('closed'))}>Sign out</button></footer></div><main>{page}</main></div>;
+    <footer><StopSwitch /><label><small>Colours</small><select value={theme} onChange={(e) => setTheme(e.target.value)}><option value="system">Like this computer</option><option value="light">Light</option><option value="dark">Dark</option></select></label><button className="quiet" onClick={() => void api('/session/end', {}).finally(() => setDoor('closed'))}>Sign out</button></footer></div><main>{page}</main></div>;
 }
 createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>);

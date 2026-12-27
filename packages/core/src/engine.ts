@@ -122,6 +122,27 @@ export class Engine {
       return { id, version };
     });
   }
+  /** The favourite stack is used when nobody names one. */
+  setDefault(actor: Actor, blueprintId: string, requestId = 'local'): void {
+    owner(actor);
+    this.#o.store.tx(() => {
+      if (!this.#db.prepare('SELECT 1 FROM blueprints WHERE id = ?').get(blueprintId)) throw new SkyrigError('RESOURCE_NOT_FOUND', 'There is no such stack.');
+      this.#db.prepare('UPDATE blueprints SET is_default = 0 WHERE is_default = 1').run();
+      this.#db.prepare('UPDATE blueprints SET is_default = 1 WHERE id = ?').run(blueprintId);
+      this.audit(actor, 'blueprint.default', 'ok', requestId, { blueprintId });
+    });
+  }
+  get paused(): boolean { return this.#db.prepare("SELECT 1 FROM settings WHERE key = 'paused'").get() !== undefined; }
+  /** The stop switch: nothing new starts, and running work ends after its current step. Apps that are online stay online. */
+  setPaused(actor: Actor, on: boolean, requestId = 'local'): void {
+    owner(actor);
+    if (on) this.#db.prepare("INSERT INTO settings VALUES ('paused', 'true') ON CONFLICT DO NOTHING").run();
+    else this.#db.prepare("DELETE FROM settings WHERE key = 'paused'").run();
+    this.audit(actor, on ? 'skyrig.pause' : 'skyrig.resume', 'ok', requestId);
+    if (!on) return;
+    for (const { id } of this.#db.prepare("SELECT id FROM operations WHERE state NOT IN ('SUCCEEDED','FAILED','CANCELLED','PARTIAL_FAILURE','CANCEL_REQUESTED')").all() as { id: string }[]) this.cancel(actor, id);
+  }
+  #notPaused(): void { if (this.paused) throw new SkyrigError('PERMISSION_DENIED', 'The owner has stopped all changes. They can allow them again in the Skyrig window.'); }
   createProject(actor: Actor, name: string): string {
     writer(actor);
     if (!/^[a-z][a-z0-9-]{0,23}$/.test(name)) throw new SkyrigError('VALIDATION_FAILED', 'Use small letters, digits and hyphens, at most 24, starting with a letter.');
@@ -133,11 +154,13 @@ export class Engine {
   }
 
   /** Only looks and thinks: nothing is created here. */
-  plan(actor: Actor, input: { projectId: string; blueprintId: string; environment: string; source: Source }): Plan {
+  plan(actor: Actor, input: { projectId: string; blueprintId?: string | undefined; environment: string; source: Source }): Plan {
     writer(actor);
     const project = this.#db.prepare('SELECT id, name FROM projects WHERE id = ?').get(input.projectId) as { id: string; name: string } | undefined;
+    const blueprintId = input.blueprintId ?? (this.#db.prepare('SELECT id FROM blueprints WHERE is_default = 1').get() as { id: string } | undefined)?.id;
+    if (!blueprintId) throw new SkyrigError('VALIDATION_FAILED', 'Name a stack, or choose a favourite one in the Skyrig window.');
     const row = this.#db.prepare('SELECT v.version, v.normalized FROM blueprints b JOIN blueprint_versions v ON v.blueprint_id = b.id AND v.version = b.current_version WHERE b.id = ?')
-      .get(input.blueprintId) as { version: number; normalized: string } | undefined;
+      .get(blueprintId) as { version: number; normalized: string } | undefined;
     if (!project || !row) throw new SkyrigError('RESOURCE_NOT_FOUND', project ? 'There is no such stack.' : 'There is no such project.');
     if (!/^[a-z][a-z0-9-]{0,11}$/.test(input.environment)) throw new SkyrigError('VALIDATION_FAILED', 'The environment needs a short name, like production.');
     const spec = StackBlueprint.parse(JSON.parse(row.normalized)).spec;
@@ -178,7 +201,7 @@ export class Engine {
       risks, needsApproval: [...steps.filter((x) => x.action === 'create').map((x) => x.title), 'Open the app to the internet'], usesMock: steps.some((x) => x.isMock),
     };
     const plan: Plan = { id: randomUUID(), hash: hashOf(body), body, expiresAt: new Date(now.getTime() + 24 * 3600_000).toISOString() };
-    this.#db.prepare('INSERT INTO plans VALUES (?,?,?,?,?,?,?,?)').run(plan.id, project.id, input.blueprintId, row.version, plan.hash, JSON.stringify(body), now.toISOString(), plan.expiresAt);
+    this.#db.prepare('INSERT INTO plans VALUES (?,?,?,?,?,?,?,?)').run(plan.id, project.id, blueprintId, row.version, plan.hash, JSON.stringify(body), now.toISOString(), plan.expiresAt);
     return plan;
   }
   getPlan(id: string): Plan {
@@ -208,6 +231,7 @@ export class Engine {
         if (same.input_hash !== inputHash) throw new SkyrigError('RESOURCE_CONFLICT', 'This idempotency key was used for something else.');
         return { id: same.id, isNew: false };
       }
+      this.#notPaused();
       this.#fresh(p);
       const busy = this.#db.prepare("SELECT id FROM operations WHERE project_id = ? AND state NOT IN ('SUCCEEDED','FAILED','CANCELLED','PARTIAL_FAILURE')").get(p.body.projectId);
       if (busy) throw new SkyrigError('OPERATION_IN_PROGRESS', 'Something is still running for this project.', { retryable: true });
@@ -234,6 +258,7 @@ export class Engine {
   }
   retry(actor: Actor, id: string): void {
     writer(actor);
+    this.#notPaused();
     const { state } = this.operation(id);
     if (state !== 'FAILED' && state !== 'PARTIAL_FAILURE') throw new SkyrigError('RESOURCE_CONFLICT', 'Only something that failed can be tried again.');
     this.#o.store.moveOperation(id, state, 'QUEUED');
@@ -264,6 +289,7 @@ export class Engine {
   /** Sends visitors back to an earlier version of the app. The database stays as it is now. */
   async rollback(actor: Actor, deploymentId: string, requestId = 'local'): Promise<{ url: string; revision: string }> {
     owner(actor);
+    this.#notPaused();
     const d = this.#placed(deploymentId);
     if (!d.revision) throw new SkyrigError('CAPABILITY_UNSUPPORTED', 'This deployment has no version to go back to.');
     const busy = this.#db.prepare("SELECT 1 FROM operations WHERE project_id = ? AND state NOT IN ('SUCCEEDED','FAILED','CANCELLED','PARTIAL_FAILURE')").get(d.projectId);

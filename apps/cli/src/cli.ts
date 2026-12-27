@@ -10,7 +10,9 @@ export interface CliParts {
   home: string; vault: Vault; version: string; out: (text: string) => void; err: (text: string) => void;
   /** Asks a person. It must fail when nobody sits at the keyboard. */
   askSecret: (question: string) => Promise<string>;
-  serve: (port: number) => Promise<void>; mcp: (client: SkyrigClient) => Promise<void>; pause?: (ms: number) => Promise<void>;
+  serve: (port: number, open: boolean) => Promise<void>; mcp: (client: SkyrigClient) => Promise<void>; pause?: (ms: number) => Promise<void>;
+  /** How another program starts this one. Not every program finds a command by its name on Windows. */
+  self?: { command: string; args: string[] };
 }
 interface Config { url: string; keyRef: string }
 type Row = Record<string, unknown>;
@@ -57,10 +59,10 @@ export async function runCli(argv: readonly string[], p: CliParts): Promise<numb
     }
   };
 
-  program.command('start').description('Start Skyrig here; stop it with Ctrl+C').option('--port <number>', 'port on this computer', '8787').action(async (o: { port: string }) => {
+  program.command('start').description('Start Skyrig here; stop it with Ctrl+C').option('--port <number>', 'port on this computer', '8787').option('--no-open', 'do not open the window in the browser').action(async (o: { port: string; open: boolean }) => {
     const port = Number(o.port);
     if (!Number.isInteger(port) || port < 1 || port > 65535) throw new SkyrigError('VALIDATION_FAILED', 'This is not a port number.');
-    await p.serve(port);
+    await p.serve(port, o.open);
   });
   program.command('login').description('Give this command line a key of its own').option('--url <url>', 'address of Skyrig', 'http://127.0.0.1:8787').action(async (o: { url: string }) => {
     const { hostname } = new URL(o.url);
@@ -81,7 +83,7 @@ export async function runCli(argv: readonly string[], p: CliParts): Promise<numb
     } finally { await c.post('/session/end', {}, session); }
     p.out('Done. This command line can plan and deploy. Approving stays in the Skyrig window.');
   });
-  program.command('status').description('Is Skyrig running?').action(async () => { const h = await new SkyrigClient(config()?.url ?? 'http://127.0.0.1:8787').get<Row>('/health'); show(h, () => `Skyrig ${String(h['version'])} is running.`); });
+  program.command('status').description('Is Skyrig running?').option('--url <url>', 'address of Skyrig').action(async (o: { url?: string }) => { const h = await new SkyrigClient(o.url ?? config()?.url ?? 'http://127.0.0.1:8787').get<Row>('/health'); show(h, () => `Skyrig ${String(h['version'])} is running.`); });
   list('providers', 'Providers', '/providers', ['id', 'name'], 'No providers.');
   list('projects', 'Projects', '/projects', ['name', 'id'], 'No projects yet. Make one with: skyrig new <name>');
   list('stacks', 'Saved stacks', '/blueprints', ['name', 'version'], 'No stacks yet. Save one with: skyrig save <file>');
@@ -93,11 +95,11 @@ export async function runCli(argv: readonly string[], p: CliParts): Promise<numb
   });
   program.command('new <name>').description('Start a project').action(async (name: string) => { const r = await (await client()).post<{ id: string }>('/projects', { name }); show(r, () => `Project ${name} is ready.`); });
   program.command('save <file>').description('Save a stack from a YAML file').action(async (f: string) => { const r = await (await client()).post<{ version: number }>('/blueprints', { manifest: readFileSync(resolve(f), 'utf8') }); show(r, () => `Saved as version ${r.version}.`); });
-  program.command('plan <project>').description('Show what a deployment would do; creates nothing').requiredOption('--stack <name>', 'saved stack').option('--image <image>', 'ready container image')
-    .option('--dir <folder>', 'folder of the app', '.').option('--env <name>', 'environment', 'production').action(async (project: string, o: { stack: string; image?: string; dir: string; env: string }) => {
+  program.command('plan <project>').description('Show what a deployment would do; creates nothing').option('--stack <name>', 'saved stack; without it your favourite one').option('--image <image>', 'ready container image')
+    .option('--dir <folder>', 'folder of the app', '.').option('--env <name>', 'environment', 'production').action(async (project: string, o: { stack?: string; image?: string; dir: string; env: string }) => {
       const c = await client();
       const plan = await c.post<{ id: string; body: { steps: { title: string }[]; costNote: string; risks: string[]; usesMock: boolean } }>('/plans', {
-        projectId: await byName(c, '/projects', project, 'project'), blueprintId: await byName(c, '/blueprints', o.stack, 'stack'), environment: o.env, source: o.image ? { image: o.image } : { directory: resolve(o.dir) },
+        projectId: await byName(c, '/projects', project, 'project'), ...(o.stack ? { blueprintId: await byName(c, '/blueprints', o.stack, 'stack') } : {}), environment: o.env, source: o.image ? { image: o.image } : { directory: resolve(o.dir) },
       });
       show(plan, () => [...(plan.body.usesMock ? ['This plan uses the stand-in cloud. Nothing real will be created.'] : []), ...plan.body.steps.map((s, i) => `${i + 1}. ${s.title}`), `Cost: ${plan.body.costNote}`, ...plan.body.risks.map((r) => `Mind: ${r}`),
         '', `Approve it at ${c.url}/#/plans/${plan.id}`, `Then run: skyrig apply ${plan.id}`].join('\n'));
@@ -112,7 +114,7 @@ export async function runCli(argv: readonly string[], p: CliParts): Promise<numb
   program.command('retry <operation>').description('Go on with something that failed').action(async (id: string) => { const c = await client(); await c.post(`/operations/${part(id)}/retry`); await follow(c, id); });
   const mcp = program.command('mcp').description('For Claude Code, Cursor and other coding agents');
   mcp.command('serve').description('Speak MCP over standard input and output').action(async () => p.mcp(await client()));
-  mcp.command('config').description('Print the settings for an MCP client').action(() => p.out(JSON.stringify({ mcpServers: { skyrig: { command: 'skyrig', args: ['mcp', 'serve'] } } }, null, 2)));
+  mcp.command('config').description('Print the settings for an MCP client').action(() => p.out(JSON.stringify({ mcpServers: { skyrig: { command: p.self?.command ?? 'skyrig', args: [...(p.self?.args ?? []), 'mcp', 'serve'] } } }, null, 2)));
 
   try {
     await program.parseAsync(['node', 'skyrig', ...argv]);

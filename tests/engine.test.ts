@@ -82,6 +82,34 @@ describe('from plan to app', () => {
   });
 });
 
+describe('the stop switch and the favourite stack', () => {
+  it('starts nothing while it is on, and only the owner can turn it', async () => {
+    const w = await world(); const p = w.ready(); w.engine.approve(owner, p.id, p.hash);
+    expect(() => w.engine.setPaused(agent, true)).toThrow(/Only the owner/);
+    w.engine.setPaused(owner, true); const before = w.cloud.calls.length;
+    expect(() => w.engine.apply(agent, p.id, 'key-00000001')).toThrow(/stopped all changes/);
+    expect(w.cloud.calls).toHaveLength(before);
+    expect(() => w.engine.setPaused(agent, false)).toThrow(/Only the owner/);
+    w.engine.setPaused(owner, false); w.engine.apply(agent, p.id, 'key-00000001'); await w.engine.idle();
+    expect(w.store.db.prepare('SELECT count(*) n FROM deployments').get()).toEqual({ n: 1 });
+  });
+  it('stops running work after its current step', async () => {
+    const w = await world(); const p = w.ready(); w.engine.approve(owner, p.id, p.hash);
+    const op = w.engine.apply(owner, p.id, 'key-00000001'); w.engine.setPaused(owner, true); await w.engine.idle();
+    expect(w.engine.operation(op).state).toBe('CANCELLED');
+    expect(() => w.engine.retry(owner, op)).toThrow(/stopped all changes/);
+  });
+  it('uses the favourite when no stack is named, and has only one', async () => {
+    const w = await world(); const p = w.ready(); const { blueprint_id: id } = w.store.db.prepare('SELECT blueprint_id FROM plans WHERE id = ?').get(p.id) as { blueprint_id: string };
+    const ask = () => w.engine.plan(agent, { projectId: p.body.projectId, environment: 'production', source: p.body.source });
+    expect(ask).toThrow(/Name a stack/);
+    expect(() => w.engine.setDefault(agent, id)).toThrow(/Only the owner/);
+    w.engine.setDefault(owner, id); w.engine.setDefault(owner, id);
+    expect(ask().body.projectId).toBe(p.body.projectId);
+    expect(w.store.db.prepare('SELECT count(*) n FROM blueprints WHERE is_default = 1').get()).toEqual({ n: 1 });
+  });
+});
+
 describe('afterwards', () => {
   const twice = async (healthy: () => boolean = () => true) => {
     const w = await world({ healthy });

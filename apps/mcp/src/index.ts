@@ -34,7 +34,7 @@ export function createMcp(client: SkyrigClient, version: string): McpServer {
   tool('get_plan', 'read', 'Read a plan again.', { planId: Id }, (a) => client.get(`/plans/${part(a.planId)}`));
   tool('get_operation', 'read', 'See how far an operation is, with its steps and its error if there is one.', { operationId: Id }, (a) => client.get(`/operations/${part(a.operationId)}`));
   tool('plan_deployment', 'plan', 'Work out what a deployment would create, cost and risk. Creates nothing in the cloud. Show the result to the user.', {
-    projectId: Id, blueprintId: Id, environment: z.string().default('production'),
+    projectId: Id, blueprintId: Id.optional().describe('Leave it out to use the favourite stack of the user'), environment: z.string().default('production'),
     image: z.string().optional().describe('A ready container image'), directory: z.string().optional().describe('Or: the full path of the app on this computer'),
   }, async (a) => {
     if ((a.image === undefined) === (a.directory === undefined)) throw new SkyrigError('VALIDATION_FAILED', 'Give either an image or a directory.');

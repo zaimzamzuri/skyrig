@@ -31,7 +31,7 @@ export function useApi<T>(path: string, everyMs = 0): Loaded<T> {
 
 export interface Capability { service: string; kind: string; classification: string; needsBilling: boolean; regions: string[]; engines?: string[]; runtimes?: string[]; hiddenCosts: string[]; docs: string; verifiedOn: string }
 export interface Provider { id: string; name: string; isMock: boolean; capabilities: Capability[]; keyHelp: { url: string; text: string }; accounts: { id: string; label: string; status: string; billing: string }[] }
-export interface Stack { id: string; name: string; version: number; manifest: { spec: { compute: { runtime: string }; database?: { engine: string }; storage?: unknown; policies: { costMode: string } } } }
+export interface Stack { id: string; name: string; version: number; isDefault: boolean; manifest: { spec: { compute: { runtime: string; preferredProviders?: string[] }; database?: { engine: string; preferredProviders?: string[] }; storage?: { preferredProviders?: string[] }; policies: { costMode: string } } } }
 export interface Preset { id: string; title: string; about: string; manifest: string }
 export interface Project { id: string; name: string }
 export interface Choice { provider: string; score: number; reasons: string[]; risks: string[]; rejected: { provider: string; reason: string }[] }
