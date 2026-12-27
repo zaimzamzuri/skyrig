@@ -1,5 +1,5 @@
 import { Fragment, useState, type FormEvent, type ReactNode } from 'react';
-import { api, useApi, type Answers, type Framework, type Level, type Levels, type Plan, type Project, type Provider, type Stack } from './api.ts';
+import { api, useApi, type Answers, type Database, type Framework, type Level, type Levels, type Plan, type Project, type Provider, type Stack } from './api.ts';
 import { Cloud, Head, Problem, go, useAct } from './main.tsx';
 
 /** Where somebody is in the setup. It survives closing the window, and it never holds a key or a setting. */
@@ -30,7 +30,7 @@ type Option = [value: string | number | boolean, title: string, about?: string];
 const ASK: Record<Exclude<keyof Answers, 'name'>, { title: string; of: Option[] }> = {
   singlePage: { title: 'What kind of site is it?', of: [[false, 'Normal pages', 'Each address has its own file.'], [true, 'One page that does everything', 'A built React, Vue or Svelte app with its own router.']] },
   runtime: { title: 'What is the app made with?', of: [] },
-  engine: { title: 'Which database?', of: [['mysql', 'MySQL', 'At TiDB Cloud. No card needed.'], ['postgresql', 'PostgreSQL', 'At Neon. No card needed.'], ['sqlite', 'SQLite', 'At Turso. No card needed. No offsite backup yet.']] },
+  engine: { title: 'Which database?', of: [] },
   files: { title: 'Does the app keep files, like uploaded pictures?', of: [[false, 'No'], [true, 'Yes', 'At Cloudflare R2. It needs a payment method.']] },
   region: { title: 'Where are most of your visitors?', of: [['singapore', 'Southeast Asia', 'Singapore'], ['tokyo', 'Japan and Korea', 'Tokyo'], ['us-east', 'America, east'], ['us-west', 'America, west'], ['europe', 'Europe']] },
   costMode: { title: '', of: [] },
@@ -47,8 +47,8 @@ export function Setup() {
   const move = (x: Partial<Trip>) => { const n = { ...t, ...x }; setT(n); wizard.save(n); if (x.at !== undefined) scrollTo(0, 0); };
   if (!info.data || !projects.data || !stacks.data || !clouds.data) return <Problem of={info.error ?? projects.error ?? stacks.error ?? clouds.error} />;
   const level = info.data.levels.find((l) => l.id === t.level)!; const a: Answers = { ...info.data.answers, name: '', ...t.answers };
-  // SQLite only where it can be used. An answer from another level or language does not come along.
-  const lite = t.level === 3 && info.data.sqlite.includes(a.runtime); if (a.engine === 'sqlite' && !lite) a.engine = 'postgresql';
+  // An answer from another level or language does not come along when it cannot be used here.
+  const no = (engine: string) => info.data!.databases.find((d) => d.id === engine)?.no[t.level]?.[a.runtime]; if (no(a.engine)) a.engine = a.runtime === 'workers' ? 'sqlite' : 'postgresql';
   const fw = info.data.frameworks.find((x) => x.id === t.framework && x.runtime === (t.level === 1 ? 'static' : a.runtime));
   const alone = a.runtime === 'workers' ? level.workers : undefined; const asks = alone?.asks ?? level.asks;
   // Ready means: all clouds are connected. Going to the app needs that, and a saved setup may be older than a removed key.
@@ -72,7 +72,8 @@ export function Setup() {
     }); };
     return <>{stops}<Head title={`Level ${level.id}: ${level.title}`} text="The answers are saved as a stack that you can change later. Nothing is created in a cloud yet." /><form className="stack" onSubmit={save}>
       <section className="panel"><label>Name of the {level.id === 1 ? 'site' : 'app'}<input value={a.name} onChange={(e) => name(e.target.value)} list="known" placeholder="my-shop" required pattern="[a-z][a-z0-9\-]{0,23}" title="Small letters, digits and hyphens, at most 24" /><small>{known ? `You have this one already${was ? `, at level ${levelOf(was.manifest.spec)}` : ''}. It is changed to level ${level.id}.` : 'Small letters, digits and hyphens.'}</small></label><datalist id="known">{projects.data.map((p) => <option key={p.id} value={p.name} />)}</datalist></section>
-      {asks.map((k) => k === 'runtime' ? <Fragment key={k}><Made all={info.data!.frameworks} at={fw?.id ?? a.runtime} choose={(x) => move({ framework: x.id, answers: { ...t.answers, runtime: x.runtime, ...(x.engine && x.runtime !== a.runtime ? { engine: x.engine } : {}) }, stackId: undefined })} />{alone && <div className="note" role="status">{alone.note}</div>}</Fragment> : <Fragment key={k}><fieldset className="panel"><legend>{ASK[k as 'engine'].title}</legend><div className="cards tight">{ASK[k as 'engine'].of.filter(([v]) => v !== 'sqlite' || lite).map(([v, title, about]) => <label key={String(v)} className="pick"><input type="radio" name={k} checked={a[k] === v} onChange={() => set(k, v)} /><span>{title}{about && <small>{about}</small>}</span></label>)}</div></fieldset></Fragment>)}
+      {level.id === 1 && <Made all={info.data!.frameworks.filter((x) => x.runtime === 'static')} title="What is the site made with?" at={fw?.id ?? 'html'} choose={(x) => move({ framework: x.id, answers: { ...t.answers, singlePage: x.singlePage === true }, stackId: undefined })} />}
+      {asks.map((k) => k === 'runtime' ? <Fragment key={k}><Made all={info.data!.frameworks.filter((x) => x.runtime !== 'static')} title={ASK.runtime.title} at={fw?.id ?? a.runtime} choose={(x) => move({ framework: x.id, answers: { ...t.answers, runtime: x.runtime, ...(x.engine && x.runtime !== a.runtime ? { engine: x.engine } : {}) }, stackId: undefined })} />{alone && <div className="note" role="status">{alone.note}</div>}{alone && level.id > 2 && <Databases all={info.data!.databases} at={a.engine} no={no} choose={() => undefined} home="Cloudflare D1" />}</Fragment> : k === 'engine' ? <Databases key={k} all={info.data!.databases} at={a.engine} no={no} choose={(v) => set('engine', v)} /> : <Fragment key={k}><fieldset className="panel"><legend>{ASK[k as 'engine'].title}</legend><div className="cards tight">{ASK[k as 'engine'].of.map(([v, title, about]) => <label key={String(v)} className="pick"><input type="radio" name={k} checked={a[k] === v} onChange={() => set(k, v)} /><span>{title}{about && <small>{about}</small>}</span></label>)}</div></fieldset></Fragment>)}
       {info.data.practice && <section className="panel"><label className="pick"><input type="checkbox" checked={t.practice} onChange={(e) => move({ practice: e.target.checked, stackId: undefined })} /><span>Only practise<small>Uses the stand-in cloud. Nothing real is created.</small></span></label></section>}
       <Problem of={error} /><div className="row"><button className="go" disabled={busy}>Continue to the clouds</button></div></form></>;
   }
@@ -100,13 +101,18 @@ export function Setup() {
     <Problem of={error} /><div><button className="go" disabled={busy}>{busy ? 'Working out the plan…' : 'Show the plan'}</button></div></form></>;
 }
 /** One row for each language, and behind it the names that people know. */
-function Made({ all, at, choose }: { all: Framework[]; at: string; choose: (x: Framework) => void }) {
-  const rows = [...new Set(all.filter((x) => x.runtime !== 'static').map((x) => x.language))].map((l) => [l, all.filter((x) => x.language === l)] as const);
+function Made({ all, title, at, choose }: { all: Framework[]; title: string; at: string; choose: (x: Framework) => void }) {
+  const rows = [...new Set(all.map((x) => x.language))].map((l) => [l, all.filter((x) => x.language === l)] as const);
   const on = all.find((x) => x.id === at) ?? all.findLast((x) => x.runtime === at);
-  return <fieldset className="panel made"><legend>{ASK.runtime.title}</legend>{rows.map(([l, of]) => <div key={l} role="group" aria-label={l}><b>{l}</b><div>{of.map((x) => <label key={x.id} className="pick"><input type="radio" name="runtime" checked={on?.id === x.id} onChange={() => choose(x)} /><span>{x.name}</span></label>)}</div></div>)}</fieldset>;
+  return <fieldset className="panel made"><legend>{title}</legend>{rows.map(([l, of]) => <div key={l} role="group" aria-label={l}><b>{l}</b><div>{of.map((x) => <label key={x.id} className="pick"><input type="radio" name="runtime" checked={on?.id === x.id} onChange={() => choose(x)} /><span>{x.name}</span></label>)}</div></div>)}{on?.prepare && <p className="soft" role="status">{on.name}: {on.prepare}</p>}</fieldset>;
+}
+/** Every database is shown. One that cannot be used here says why, so nobody has to look for it. */
+function Databases({ all, at, no, choose, home }: { all: Database[]; at: string; no: (id: string) => string | undefined; choose: (id: string) => void; home?: string }) {
+  return <fieldset className="panel"><legend>Which database?</legend><div className="cards tight">{all.map((d) => { const why = no(d.id); return <label key={d.id} className={why ? 'pick off' : 'pick'}><input type="radio" name="engine" checked={at === d.id} disabled={why !== undefined} onChange={() => choose(d.id)} /><span>{d.name}<small>{why ?? `At ${home ?? d.at}. ${d.free}.`}</small></span></label>; })}</div>
+    {!home && <p className="soft">MongoDB, Redis or another one? Make it at its own provider, and paste its address into the settings of the app. Skyrig does not make those yet.</p>}</fieldset>;
 }
 function LevelRow({ l, on, choose }: { l: Level; on: boolean; choose: () => void }): ReactNode {
   return <label className="level"><input type="radio" name="level" checked={on} onChange={choose} /><Load level={l.id} />
-    <span className="what"><strong>{l.id}. {l.title}</strong><span className="soft">{l.about}</span>{on && <span className="more"><span><b>{l.id === 1 ? 'You get' : 'Added to the level before'}</b><ul>{l.adds.map((x) => <li key={x}>{x}</li>)}</ul></span><span><b>Good to know</b><ul>{l.mind.map((x) => <li key={x}>{x}</li>)}</ul></span></span>}</span>
+    <span className="what"><strong>{l.id}. {l.title}</strong><span className="soft">{l.about}</span><span className="names">{l.names.map((x) => <i key={x}>{x}</i>)}</span>{on && <span className="more"><span><b>{l.id === 1 ? 'You get' : 'Added to the level before'}</b><ul>{l.adds.map((x) => <li key={x}>{x}</li>)}</ul></span><span><b>Good to know</b><ul>{l.mind.map((x) => <li key={x}>{x}</li>)}</ul></span></span>}</span>
     <span className="grade"><i aria-hidden="true">{[1, 2, 3, 4, 5].map((n) => <b key={n} className={n <= l.id ? 'on' : ''} />)}</i>{l.grade}</span></label>;
 }

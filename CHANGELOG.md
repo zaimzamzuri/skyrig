@@ -1,5 +1,14 @@
 # Changes
 
+## 0.4.1 (28 December 2026)
+
+Find the name of what you use before you choose anything.
+
+- Every level shows its names at once: HTML, React, Vue or Astro, then Laravel, Next.js, Django or Rails, then MySQL, PostgreSQL and SQLite
+- A static site is chosen by name too: React, Vue, Svelte, Astro, Next.js, Gatsby, Hugo, Jekyll, Eleventy and Docusaurus. Each says how it is built and where its pages are
+- Every database is always shown, with its provider and its free amount. One that cannot be used says why. Before, SQLite was hidden without a word
+- What your folder needs is shown as soon as you choose a framework
+
 ## 0.4.0 (28 December 2026)
 
 Bring what you know, and let your agent run it. With everything from 0.2.0 and 0.3.0, which were never published.

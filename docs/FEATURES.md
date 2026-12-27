@@ -9,7 +9,9 @@ This list is the source for the README and the website. What was tested, and how
 - **Only the questions that matter.** A static site is one question, a complete system is eight, and an app at Cloudflare alone at most three.
 - **One cloud after the other.** With the steps to make each key, and a link to the right page.
 - **The Cloudflare rights are filled in.** The link opens the token page with them. You only press the button.
-- **By the name you know.** Choose Laravel, Next.js, Django, Rails, Spring Boot or another of 28, and the setup fits the database to it.
+- **By the name you know.** Choose Laravel, Next.js, React, Django, Rails, Spring Boot or another of 35, and the setup fits the database to it.
+- **Names on every level.** Before you choose, you see what each level is for: its frameworks, its databases and its extras.
+- **Every database in view.** With its provider and its free amount. One that does not fit your choice says why.
 - **What your folder needs.** Each framework says it before you deploy, such as a key to set or a file to keep.
 - **Raise an app later.** From level 1 to 5, one after another. From level 3 on it keeps its database and its files.
 - **Go away and come back.** The setup goes on where you left it.
@@ -38,6 +40,7 @@ This list is the source for the README and the website. What was tested, and how
 
 - **Online at Cloudflare.** Finished pages, close to every visitor.
 - **No payment method.** Visits to a static site are free there, and they are not counted.
+- **Ten site makers by name.** React, Vue, Svelte, Astro, Next.js, Gatsby, Hugo, Jekyll, Eleventy and Docusaurus, each with how to build it.
 - **It finds the finished pages.** In `dist`, `build`, `out`, `_site` or `public`. If the site still has to be built, it says so.
 - **React, Vue and Svelte.** An app with its own router works, because every address leads to its one page.
 - **Your own 404 page.** A `404.html` is used by itself.
