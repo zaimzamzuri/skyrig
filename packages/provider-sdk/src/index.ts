@@ -1,5 +1,6 @@
 import { SkyrigError, type BillingClassification, type DatabaseEngine, type QuotaObservation } from '@skyrig/contracts';
 export * from './http.ts';
+export * from './digest.ts';
 
 export type ServiceKind = 'compute' | 'database' | 'storage' | 'dns';
 export interface Capability {
@@ -42,7 +43,7 @@ export interface Creator<S> {
   destroy(ctx: Context, nativeId: string): Promise<void>;
 }
 export interface DatabaseService extends Creator<DatabaseSpec> { credentials(ctx: Context, nativeId: string): Promise<Record<string, string>> }
-export type StorageService = Creator<BucketSpec>;
+export interface StorageService extends Creator<BucketSpec> { credentials(ctx: Context, nativeId: string): Promise<Record<string, string>> }
 export interface ComputeService {
   deploy(ctx: Context, spec: ComputeSpec): Promise<Deployed>;
   rollback(ctx: Context, nativeId: string, revision: string): Promise<Deployed>;

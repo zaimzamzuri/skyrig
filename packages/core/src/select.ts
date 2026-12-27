@@ -8,7 +8,7 @@ export interface Need {
   engine?: string; runtime?: string; region: string; allowOtherRegion: boolean;
 }
 export interface Choice {
-  accountId: string; provider: string; service: string; region: string; score: number;
+  accountId: string; provider: string; service: string; region: string; score: number; canBill: boolean;
   reasons: string[]; risks: string[]; rejected: { provider: string; service: string; reason: string }[];
 }
 export const WEIGHTS = { cost: 35, quota: 25, fit: 20, locality: 10, health: 10 } as const;
@@ -18,7 +18,9 @@ export function choose(n: Need, all: readonly Candidate[], policies: StackBluepr
   const rejected: Choice['rejected'] = [];
   const good: Choice[] = [];
   for (const c of all.filter((x) => x.capability.kind === n.kind)) {
-    const cap = c.capability;
+    // A service that stops at its free limit only does so on a free plan; on a paid plan the same use is billed.
+    const cap: Capability = c.capability.classification === 'hard-limited-free' && c.billing === 'active'
+      ? { ...c.capability, classification: 'recurring-free-with-overage' } : c.capability;
     const out = (reason: string) => { rejected.push({ provider: c.adapter.id, service: cap.service, reason }); };
     if (n.strategy === 'fixed' && !n.preferred.includes(c.adapter.id)) { out('The stack asks for another provider.'); continue; }
     if (!c.connected) { out('Its account is not connected.'); continue; }
@@ -44,7 +46,7 @@ export function choose(n: Need, all: readonly Candidate[], policies: StackBluepr
       + WEIGHTS.fit * (place === 0 ? 1 : place > 0 ? 0.8 : 0.5)
       + WEIGHTS.locality * (near ? 1 : 0.3) + WEIGHTS.health);
     good.push({
-      accountId: c.accountId, provider: c.adapter.id, service: cap.service, region, score, risks, rejected,
+      accountId: c.accountId, provider: c.adapter.id, service: cap.service, region, score, canBill: cap.classification !== 'hard-limited-free' || cap.needsBilling, risks, rejected,
       reasons: [place >= 0 ? 'Named in your stack' : 'Fits your stack', near ? `Offered in ${n.region}` : `Closest offer: ${region}`,
         cap.classification === 'hard-limited-free' ? 'Stops at its free limit instead of billing' : 'Has a free amount every month'],
     });

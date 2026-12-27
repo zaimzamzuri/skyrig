@@ -78,6 +78,30 @@ export class Engine {
     this.audit(actor, 'provider.disconnect', 'ok', requestId, { accountId });
   }
 
+  /** Looks again at what exists and how much is used. Changes nothing in the cloud. */
+  async refresh(actor: Actor, accountId: string, requestId = 'local'): Promise<{ resources: number; quotas: number; missing: number }> {
+    writer(actor);
+    const row = this.#db.prepare('SELECT provider_id FROM provider_accounts WHERE id = ?').get(accountId) as { provider_id: string } | undefined;
+    if (!row) throw new SkyrigError('RESOURCE_NOT_FOUND', 'There is no such account.');
+    const a = this.#adapter(row.provider_id);
+    const ctx = await this.#context(accountId, AbortSignal.timeout(120_000));
+    const [found, quotas] = await Promise.all([a.inventory(ctx), a.quotas(ctx)]);
+    return this.#o.store.tx(() => {
+      const at = this.#now().toISOString();
+      for (const f of found) {
+        this.#db.prepare(`INSERT INTO provider_resources (id, account_id, kind, native_id, name, region, created_by_skyrig, metadata, seen_at) VALUES (?,?,?,?,?,?,0,?,?)
+          ON CONFLICT (account_id, kind, native_id) DO UPDATE SET seen_at = excluded.seen_at, missing_since = NULL`)
+          .run(randomUUID(), accountId, f.kind, f.nativeId, f.name, f.region, JSON.stringify(this.#o.redactor.value(f.metadata)), at);
+      }
+      const gone = this.#db.prepare('UPDATE provider_resources SET missing_since = ? WHERE account_id = ? AND missing_since IS NULL AND NOT EXISTS (SELECT 1 FROM json_each(?) j WHERE j.value = kind || char(10) || native_id)')
+        .run(at, accountId, JSON.stringify(found.map((f) => `${f.kind}\n${f.nativeId}`)));
+      for (const q of quotas) this.#db.prepare('INSERT INTO quota_observations (account_id, service_id, metric, body, observed_at) VALUES (?,?,?,?,?)').run(accountId, q.serviceId, q.resourceId ? `${q.metric}:${q.resourceId}` : q.metric, JSON.stringify(q), q.observedAt);
+      const out = { resources: found.length, quotas: quotas.length, missing: Number(gone.changes) };
+      this.audit(actor, 'provider.refresh', 'ok', requestId, { accountId, ...out });
+      return out;
+    });
+  }
+
   saveBlueprint(actor: Actor, original: string, manifest: unknown): { id: string; version: number } {
     writer(actor);
     const parsed = StackBlueprint.safeParse(manifest);
@@ -141,7 +165,7 @@ export class Engine {
     add('compute', { kind: 'compute', ...pick(k), runtime: k.runtime }, (c) => ({ name, region: c.region, memoryMiB: k.memoryMiB, maxInstances: k.maxInstances, scaleToZero: k.scaleToZero }), 'app');
 
     const risks = [...new Set(Object.entries(choices).flatMap(([id, c]) => c.risks.map((r) => `${id} (${c.provider}): ${r}`)))];
-    const canBill = Object.values(choices).some((c) => this.#capability(c).classification !== 'hard-limited-free' || this.#capability(c).needsBilling);
+    const canBill = Object.values(choices).some((c) => c.canBill);
     const body: PlanBody = {
       projectId: project.id, projectName: project.name, environment: input.environment, source: input.source, steps, choices,
       costUSD: canBill ? null : 0,
@@ -292,7 +316,7 @@ export class Engine {
     const found: FoundResource | null = await service.find(ctx, step.spec as never);
     if (found && !startedBefore) throw new SkyrigError('RESOURCE_CONFLICT', `${a.name} already has something called ${found.name}. Skyrig does not touch it.`, { provider: a.id });
     const made: Created = found
-      ? { resource: found, secrets: 'credentials' in service ? await service.credentials(ctx, found.nativeId) : {} }
+      ? { resource: found, secrets: await service.credentials(ctx, found.nativeId) }
       : await service.create(ctx, step.spec as never);
     const out: Result = { kind: made.resource.kind, nativeId: made.resource.nativeId };
     if (Object.keys(made.secrets).length > 0) {
@@ -322,7 +346,6 @@ export class Engine {
     if (!r?.credential_ref) throw new SkyrigError('PROVIDER_DISCONNECTED', 'This account is not connected any more.', r ? { provider: r.provider_id } : {});
     return { accountId: r.external_id, secret: await this.#o.vault.get(r.credential_ref), signal };
   }
-  #capability(c: Choice) { return this.#adapter(c.provider).capabilities.find((x) => x.service === c.service)!; }
   #candidates(): Candidate[] {
     const rows = this.#db.prepare('SELECT id, provider_id, status, billing_state FROM provider_accounts ORDER BY id').all() as { id: string; provider_id: string; status: string; billing_state: string }[];
     return rows.flatMap((r) => {

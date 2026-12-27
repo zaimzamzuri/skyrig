@@ -5,6 +5,8 @@ export interface HttpOptions {
   baseUrl: string;
   /** Adds the credentials. Called for every attempt, so short-lived tokens can be renewed. */
   authorize: (request: { method: string; url: URL }) => Promise<Record<string, string>>;
+  /** For sign-ins that answer a question of the server first (HTTP Digest). true: ask again with the answer. */
+  challenge?: (header: string) => boolean;
   /** Picks the short machine-readable code out of an error answer. The text itself is never passed on. */
   errorCode?: (body: unknown) => unknown;
   fetch?: typeof fetch;
@@ -75,7 +77,7 @@ export class HttpClient {
     }
   }
 
-  async #once(method: string, url: URL, r: HttpRequest, repeatable: boolean): Promise<
+  async #once(method: string, url: URL, r: HttpRequest, repeatable: boolean, asked = false): Promise<
     { answer: { status: number; headers: Headers; text: string }; error?: never; waitMs?: never }
     | { answer?: never; error: SkyrigError; waitMs: number | undefined }> {
     const auth = await this.#o.authorize({ method, url });
@@ -90,6 +92,7 @@ export class HttpClient {
       });
       const text = await readLimited(res);
       if (res.ok) return { answer: { status: res.status, headers: res.headers, text } };
+      if (res.status === 401 && !asked && this.#o.challenge?.(res.headers.get('www-authenticate') ?? '')) return await this.#once(method, url, r, repeatable, true);
       const [code, say, retryable] = byStatus(res.status);
       return { error: this.#error(code, say, retryable, { status: res.status, ...this.#upstream(text) }), waitMs: retryAfter(res.headers) };
     } catch (e) {

@@ -47,6 +47,7 @@ export function routes({ engine, store, auth, adapters, version }: Services): Ro
       body: z.strictObject({ provider: id, secret: z.string().min(1).max(20_000) }), run: (c) => engine.connect(c.who, c.body.provider, c.body.secret, c.requestId),
     }),
     route({ method: 'POST', path: '/providers/:id/disconnect', role: 'owner', summary: 'Forget the key of an account; nothing in the cloud changes', run: async (c) => { await engine.disconnect(c.who, c.params['id']!, c.requestId); return {}; } }),
+    route({ method: 'POST', path: '/providers/:id/refresh', role: 'agent', summary: 'Look again at what an account has and how much is used', run: (c) => { wide(c.who); return engine.refresh(c.who, c.params['id']!, c.requestId); } }),
     route({
       method: 'GET', path: '/blueprints', role: 'reader', summary: 'Saved stacks',
       run: () => (db.prepare('SELECT b.id, b.name, b.current_version version, b.is_default isDefault, v.normalized FROM blueprints b JOIN blueprint_versions v ON v.blueprint_id = b.id AND v.version = b.current_version ORDER BY b.name').all() as { normalized: string; isDefault: number }[])
