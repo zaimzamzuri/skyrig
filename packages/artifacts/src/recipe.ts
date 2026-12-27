@@ -62,6 +62,8 @@ nginx -c /tmp/nginx.conf -g 'daemon off;' &
 wait -n
 exit 1`;
 const script = (...lines: string[]) => ({ Procfile: 'web: bash skyrig-start.sh\n', 'skyrig-start.sh': `#!/bin/bash\n# Added by Skyrig to the upload, not to your folder. A Procfile or a Dockerfile of your own takes its place.\nset -e\n${lines.join('\n')}\n` });
+/** Symfony does not start without this file, and the own one stays at home because it can hold passwords. Settings of the app win over these. */
+const SYMFONY_ENV = '# Added by Skyrig to the upload. It holds no secrets.\nAPP_ENV=prod\nAPP_SECRET=\nDEFAULT_URI=http://localhost\nMAILER_DSN=null://null\nMESSENGER_TRANSPORT_DSN=sync://\n';
 const DB = '[ -n "${DATABASE_URL:-}${DB_HOST:-}" ]';
 const tables = (what: string) => `Tables: ${what} brings its tables up to date each time it starts.`;
 
@@ -77,7 +79,7 @@ export function recipe(runtime: string, names: ReadonlySet<string>, read: Read):
     const web = names.has('public/index.php');
     const php = (...before: string[]) => ({ ...script(...before, PHP_START), 'skyrig-nginx.conf': nginx(web ? '/workspace/public' : '/workspace'), 'skyrig-fastcgi.conf': FASTCGI });
     if (req['laravel/framework']) return as('Laravel', php('export LOG_CHANNEL="${LOG_CHANNEL:-stderr}"', `if ${DB}; then php artisan migrate --force; fi`), [tables('Laravel')], ['APP_KEY']);
-    if (req['symfony/framework-bundle']) return as('Symfony', php('export APP_ENV=prod', `if ${DB} && [ -d vendor/doctrine/doctrine-migrations-bundle ]; then php bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration; fi`), [tables('Symfony')], ['APP_SECRET']);
+    if (req['symfony/framework-bundle']) return as('Symfony', { ...(names.has('.env') ? {} : { '.env': SYMFONY_ENV }), ...php('export APP_ENV=prod', `if ${DB} && [ -d vendor/doctrine/doctrine-migrations-bundle ]; then php bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration; fi`) }, [tables('Symfony')], ['APP_SECRET']);
     return as(req['slim/slim'] ? 'Slim' : null, php());
   }
   if (runtime === 'node') {

@@ -16,7 +16,7 @@ export const FRAMEWORKS: readonly Framework[] = [
   ...f('python', 'Python', 'postgresql', ['django', 'Django', 'Add gunicorn to requirements.txt.'], ['fastapi', 'FastAPI', 'The program is main.py or app.py, with an app in it.'], ['flask', 'Flask', 'The program is main.py or app.py, with an app in it.'], ['python', 'Any Python app', 'It needs a main.py, an app.py or a Procfile.']),
   ...f('ruby', 'Ruby', 'postgresql', ['rails', 'Ruby on Rails', 'Set SECRET_KEY_BASE. The file master.key stays on your computer.'], ['sinatra', 'Sinatra', 'It needs a config.ru.']),
   ...f('java', 'Java', 'postgresql', ['spring', 'Spring Boot'], ['java', 'Any Java app', 'Maven or Gradle has to build one program file from it.']),
-  ...f('dotnet', '.NET', 'postgresql', ['aspnet', 'ASP.NET Core']),
+  ...f('dotnet', '.NET', 'postgresql', ['aspnet', 'ASP.NET Core', 'Google builds .NET 8 and .NET 10. It does not know .NET 11 yet.']),
   ...f('go', 'Go', 'postgresql', ['go', 'Any Go app', 'It has to listen on PORT.']),
   ...f('docker', 'Container', 'postgresql', ['docker', 'Your own Dockerfile', 'It has to listen on PORT.']),
   ...f('workers', 'Cloudflare alone', 'sqlite', ['hono', 'Hono', 'It needs a wrangler.jsonc.'], ['workers', 'Any app for Workers', 'It needs a wrangler.jsonc.']),

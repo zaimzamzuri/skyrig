@@ -1,0 +1,1 @@
+{ "name": "example-guestbook", "private": true, "type": "module", "license": "MIT", "scripts": { "build": "wrangler deploy --dry-run --outdir worker-build" }, "dependencies": { "hono": "5.0.6" }, "devDependencies": { "wrangler": "4.177.0" } }
