@@ -4,7 +4,7 @@
 
 | Part | State |
 |:---|:---|
-| Plan, approval, going on after a crash, going back, stop switch | Tested, also with cuts at every step |
+| Plan, approval, going on after a crash, going back, stop switch | Tested, also when it is closed in the middle or an answer gets lost |
 | Window | Every page walked through in a browser, in light and dark, on a wide and a narrow screen, contrast measured |
 | Command line, MCP server, REST interface | Tested together against a running Skyrig |
 | Key store | Tried for real on Windows |
