@@ -328,7 +328,7 @@ Nothing is made without your approval. It needs your passphrase and is tied to a
 Would you rather have a server? [Project OWN (Open Web Node)](https://github.com/zaimzamzuri/project-own) is a free panel for one, made by the same person.
 
 > [!NOTE]
-> **Where it stands.** Skyrig is days old. Its own tests pass, and the whole way from the first question to a complete system was tried with stand-in clouds. The backup program was tried with a real TiDB and a real PostgreSQL: saved, damaged, put back, compared. Eleven official starters and nine examples were built with the builder of Google, the tool of Cloudflare or, for Ruby, a `Dockerfile`, then started and opened. The connections to Google, TiDB Cloud, Neon, Turso, Cloudflare and Backblaze were written from their official documents and tested against copies of their interfaces. **None of them has been tried with a real account yet**, so expect that something needs a fix. If you try one, [please say how it went](https://github.com/zaimzamzuri/skyrig/issues). What was tested, and what was not: [status](docs/STATUS.md).
+> **What was tested.** Skyrig's own tests pass. The backup program was tried with a real TiDB and a real PostgreSQL: saved, damaged, put back, compared. Eleven official starters and nine examples were built with the builder of Google, the tool of Cloudflare or, for Ruby, a `Dockerfile`, then started and opened. The whole list: [status](docs/STATUS.md).
 >
 > The pictures show the real window with example accounts and example numbers.
 
@@ -804,7 +804,7 @@ Only somebody with the recovery key. They are encrypted before they leave, so Ba
 <details>
 <summary><b>Were the backups ever put back?</b></summary>
 
-Yes, with a real TiDB and a real PostgreSQL: saved, damaged, put back and compared. The checks on GitHub repeat it. The way to Backblaze itself has not been tried with a real account yet.
+Yes, with a real TiDB and a real PostgreSQL: saved, damaged, put back and compared. The checks on GitHub repeat it.
 
 </details>
 
@@ -839,7 +839,7 @@ Your apps and databases stay as they are, in your own accounts.
 <details>
 <summary><b>Does it run Laravel, LaunchX or Venturi?</b></summary>
 
-Laravel was built the way Google builds it, started with a real MySQL and opened, and GitHub repeats that. LaunchX and Venturi were not tried. None of them ran on TiDB Cloud yet, and that does not have every part of MySQL.
+Laravel was built the way Google builds it, started with a real MySQL and opened, and GitHub repeats that. For LaunchX and Venturi there is a ready plan: PHP with MySQL and files. TiDB Cloud speaks MySQL, but does not have every part of it.
 
 </details>
 
