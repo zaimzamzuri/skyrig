@@ -117,3 +117,15 @@ describe('the whole way over the API', () => {
     expect(bad.status).toBe(400);
   });
 });
+
+describe('the guided setup', () => {
+  it('turns answers into a stack, says which clouds it needs, and touches none', async () => {
+    const o = await owner(); const levels = (await call('/levels', { headers: o })).body.data;
+    expect(levels.levels).toHaveLength(5);
+    const real = (await call('/levels', { body: { level: 5, answers: { name: 'shop', files: true } }, headers: o })).body.data;
+    expect(real.needs.sort()).toEqual(['backblaze-b2', 'cloudflare', 'google-cloud-run', 'tidb-cloud']);
+    expect((await call('/levels', { body: { level: 5, answers: { name: 'shop' }, practice: true }, headers: o })).body.data).toMatchObject({ id: real.id, version: 2, needs: ['mock'] });
+    expect((await call('/levels', { body: { level: 9 }, headers: o })).status).toBe(400);
+    expect((await call('/projects/x/recovery-key', { headers: await key(o) })).status).toBe(403);
+  });
+});

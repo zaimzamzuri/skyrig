@@ -6,6 +6,8 @@ export interface Candidate { accountId: string; adapter: ProviderAdapter; capabi
 export interface Need {
   kind: ServiceKind; strategy: 'fixed' | 'preferred' | 'automatic'; preferred: readonly string[];
   engine?: string; runtime?: string; region: string; allowOtherRegion: boolean;
+  /** Providers that carry a part of the app already. A backup belongs somewhere else. */
+  notAt?: readonly string[];
 }
 export interface Choice {
   accountId: string; provider: string; service: string; region: string; score: number; canBill: boolean;
@@ -23,6 +25,7 @@ export function choose(n: Need, all: readonly Candidate[], policies: StackBluepr
       ? { ...c.capability, classification: 'recurring-free-with-overage' } : c.capability;
     const out = (reason: string) => { rejected.push({ provider: c.adapter.id, service: cap.service, reason }); };
     if (n.strategy === 'fixed' && !n.preferred.includes(c.adapter.id)) { out('The stack asks for another provider.'); continue; }
+    if (n.notAt?.includes(c.adapter.id)) { out('It carries a part of the app already, and a backup belongs at another company.'); continue; }
     if (!c.connected) { out('Its account is not connected.'); continue; }
     if (n.engine && !cap.engines?.includes(n.engine as never)) { out(`It has no ${n.engine} database.`); continue; }
     if (n.runtime && !cap.runtimes?.includes(n.runtime)) { out(`It cannot run ${n.runtime}.`); continue; }
@@ -34,7 +37,7 @@ export function choose(n: Need, all: readonly Candidate[], policies: StackBluepr
     const r = room(c.quotas, now);
     if (r.state === 'block') { out(`Its free amount is nearly used up (${r.metric}).`); continue; }
 
-    const risks = [...money.risks];
+    const risks = [...money.risks, ...(cap.notes ?? [])];
     if (r.state === 'unknown') risks.push('How much of the free amount is left is not known.');
     if (r.state === 'restrict' || r.state === 'avoid') risks.push(`${Math.round((r.share ?? 0) * 100)}% of the free amount is used (${r.metric}).`);
     const place = n.preferred.indexOf(c.adapter.id);

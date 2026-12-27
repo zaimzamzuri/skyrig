@@ -10,7 +10,7 @@ import { sleep, type ProviderAdapter } from '@skyrig/provider-sdk';
 import { Auth } from './auth.ts';
 import { createServer } from './server.ts';
 
-export const VERSION = '0.1.0';
+export const VERSION = '0.2.0';
 export const PORT = 8787;
 export function homeDir(env: NodeJS.ProcessEnv = process.env): string {
   if (env['SKYRIG_HOME']) return env['SKYRIG_HOME'];
@@ -22,7 +22,7 @@ export function homeDir(env: NodeJS.ProcessEnv = process.env): string {
 /** A new app may need a moment, so it gets a few tries. A login page or a redirect counts as an answer; an error page does not. */
 export async function probe(url: string, signal: AbortSignal, o: { tries?: number; pauseMs?: number } = {}): Promise<{ ok: boolean; note: string }> {
   let note = 'no answer';
-  for (let i = 0; i < (o.tries ?? 6) && !signal.aborted; i++) {
+  for (let i = 0; i < (o.tries ?? 8) && !signal.aborted; i++) {
     if (i > 0) await sleep((o.pauseMs ?? 2000) * i, signal);
     try {
       const r = await fetch(url, { redirect: 'manual', signal: AbortSignal.any([signal, AbortSignal.timeout(20_000)]) });

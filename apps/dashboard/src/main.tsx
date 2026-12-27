@@ -1,6 +1,7 @@
 import { StrictMode, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ApiError, api, useApi, type Choice, type Deployment, type Meter, type Operation, type Plan, type Preset, type Project, type Provider, type Stack } from './api.ts';
+import { Setup, Stops, levelOf, wizard } from './setup.tsx';
+import { ApiError, api, useApi, type Backups, type Choice, type Deployment, type Meter, type Operation, type Plan, type Preset, type Project, type Provider, type Stack } from './api.ts';
 import './style.css';
 
 const ENDED = ['SUCCEEDED', 'FAILED', 'CANCELLED', 'PARTIAL_FAILURE'];
@@ -9,27 +10,30 @@ const STATE: Record<string, [string, string]> = {
   FAILED: ['Failed', 'bad'], PARTIAL_FAILURE: ['Stopped part way', 'bad'], CANCEL_REQUESTED: ['Stopping', 'warn'], CANCELLED: ['Cancelled', ''],
 };
 const FREE: Record<string, [string, string]> = { 'hard-limited-free': ['Stops at its free limit', 'good'], 'recurring-free-with-overage': ['Free amount, then billed', 'warn'] };
-const Tag = ({ of, map }: { of: string; map: Record<string, [string, string]> }) => { const [t, c] = map[of] ?? [of, '']; return <span className={`tag ${c}`}>{t}</span>; };
+export const Tag = ({ of, map }: { of: string; map: Record<string, [string, string]> }) => { const [t, c] = map[of] ?? [of, '']; return <span className={`tag ${c}`}>{t}</span>; };
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
-const Problem = ({ of: e }: { of: ApiError | undefined }) => {
+export const Problem = ({ of: e }: { of: ApiError | undefined }) => {
   if (!e) return null;
   const more = [...((e.details['issues'] ?? []) as { path: string; message: string }[]).map((i) => `${i.path}: ${i.message}`), ...((e.details['rejected'] ?? []) as { provider: string; reason: string }[]).map((r) => `${r.provider}: ${r.reason}`)];
   return <div className="note bad" role="alert"><p>{e.message}</p>{more.length > 0 && <ul>{more.map((m) => <li key={m}>{m}</li>)}</ul>}</div>;
 };
-function useAct() {
+export function useAct() {
   const [busy, setBusy] = useState(false); const [error, setError] = useState<ApiError>();
   return { busy, error, act: async (work: () => Promise<unknown>) => { setBusy(true); setError(undefined); try { await work(); } catch (e) { setError(e instanceof ApiError ? e : new ApiError('INTERNAL_ERROR', 'Something went wrong in this window.')); } finally { setBusy(false); } } };
 }
-const Head = ({ title, text, children }: { title: string; text?: string; children?: ReactNode }) => <header className="head"><div><h1>{title}</h1>{text && <p>{text}</p>}</div>{children && <div className="row">{children}</div>}</header>;
-const go = (to: string) => { location.hash = to; };
+export const Head = ({ title, text, children }: { title: string; text?: string; children?: ReactNode }) => <header className="head"><div><h1>{title}</h1>{text && <p>{text}</p>}</div>{children && <div className="row">{children}</div>}</header>;
+export const go = (to: string) => { location.hash = to; };
+const WORD: Record<string, string> = { balancer: 'Balancer', compute: 'App', second: 'Second copy', database: 'Database', storage: 'Files', vault: 'Backups', backup: 'The work that makes backups', restore: 'Putting the backup back' };
+const PARTS = ['balancer', 'compute', 'second', 'database', 'storage', 'vault'];
 
 /** The app hangs from the clouds that carry it. A dashed line is something that is not there yet. */
 function Rig({ title, note, points, empty, children }: { title: string; note: string; points: { label: string; small: string; real: boolean }[]; empty?: boolean; children?: ReactNode }) {
-  const x = (i: number) => 360 + (i - (points.length - 1) / 2) * 210;
+  // More than three names do not fit beside each other, so every second one moves up.
+  const n = points.length; const high = n > 3; const x = (i: number) => 360 + (i - (n - 1) / 2) * (high ? Math.min(150, 520 / (n - 1)) : 210);
   return <figure className="rig" style={{ margin: 0 }}>
-    <svg viewBox="0 0 720 250" role="img" aria-label={`${title}: ${points.map((p) => `${p.small} at ${p.label}`).join(', ')}`}>
+    <svg viewBox={high ? '0 -62 720 312' : '0 0 720 250'} role="img" aria-label={`${title}: ${points.map((p) => `${p.small} at ${p.label}`).join(', ')}`}>
       <path className="beam" d="M60 64H660" />
-      {points.map((p, i) => <g key={p.small}><path className={`rope ${p.real ? '' : 'slack'}`} d={`M${x(i)} 64L360 172`} /><circle className="pin" cx={x(i)} cy="64" r="6" /><text x={x(i)} y="26">{p.label}</text><text className="small" x={x(i)} y="45">{p.small}</text></g>)}
+      {points.map((p, i) => { const up = high && i % 2 === 1 ? -62 : 0; return <g key={p.small}>{up < 0 && <path className="rope" d={`M${x(i)} -6V64`} />}<path className={`rope ${p.real ? '' : 'slack'}`} d={`M${x(i)} 64L360 172`} /><circle className="pin" cx={x(i)} cy="64" r="6" /><text x={x(i)} y={26 + up}>{p.label}</text><text className="small" x={x(i)} y={45 + up}>{p.small}</text></g>; })}
       <rect className={`crate ${empty ? 'empty' : ''}`} x="270" y="172" width="180" height="52" rx="4" /><text className={empty ? '' : 'oncrate'} x="360" y="203">{title}</text>
     </svg>
     <figcaption><span className="soft wrap">{note}</span>{children}</figcaption>
@@ -43,7 +47,7 @@ function Overview() {
   const linked = providers.data.filter((p) => p.accounts.some((a) => a.status === 'connected'));
   const newest = [...new Map([...apps.data].reverse().map((a) => [`${a.projectId}/${a.environment}`, a])).values()].reverse();
   const nameOf = (id: string) => projects.data?.find((p) => p.id === id)?.name ?? 'app';
-  const todo = stacks.data.length === 0 ? ['Set up Skyrig', '/setup'] : linked.length === 0 ? ['Connect your first cloud account', '/clouds'] : ['Deploy an app', '/deploy'];
+  const todo = stacks.data.length === 0 ? ['Start the guided setup', '/setup'] : linked.length === 0 ? ['Connect your first cloud account', '/clouds'] : ['Deploy an app', '/deploy'];
   return <>
     <Head title="Overview" text={linked.length === 0 ? 'Skyrig runs on this computer. Your apps run on your own cloud accounts and stay online when this computer is off.' : ''}><a className="button go" href={`#${todo[1]}`}>{todo[0]}</a></Head>
     {newest.length === 0 && <Rig title="Your app" empty note="Nothing is deployed yet. This is how it will hang together." points={[{ label: 'TiDB Cloud', small: 'Database', real: false }, { label: 'Google Cloud Run', small: 'App', real: false }, { label: 'Cloudflare R2', small: 'Files', real: false }]} />}
@@ -54,9 +58,9 @@ function Overview() {
 function AppRig({ app, name, providers }: { app: Deployment; name: string; providers: Provider[] }) {
   const op = useApi<Operation>(`/operations/${app.operationId}`); const plan = useApi<Plan>(op.data ? `/plans/${op.data.planId}` : `/operations/${app.operationId}`);
   const steps = (op.data && plan.data?.body?.steps) || [];
-  const WORD: Record<string, string> = { database: 'Database', storage: 'Files', compute: 'App' };
-  return <Rig title={name} note={`${app.environment}, deployed ${when(app.createdAt)}`} points={steps.map((s) => ({ label: s.isMock ? 'Stand-in' : providers.find((p) => p.id === s.provider)?.name ?? s.provider, small: WORD[s.id] ?? s.id, real: true }))}>
-    <span className="row"><a className="button" href={`#/apps/${app.id}`}>Versions and logs</a>{steps.some((s) => s.isMock) ? <span className="tag warn">Stand-in, not real</span> : <a className="button" href={app.url} target="_blank" rel="noreferrer">Open the app</a>}</span>
+  const parts = PARTS.flatMap((id) => steps.filter((s) => s.id === id));
+  return <Rig title={name} note={`${app.environment}, deployed ${when(app.createdAt)}`} points={parts.map((s) => ({ label: s.isMock ? 'Stand-in' : providers.find((p) => p.id === s.provider)?.name ?? s.provider, small: WORD[s.id] ?? s.id, real: true }))}>
+    <span className="row"><a className="button" href={`#/apps/${app.id}`}>Versions, backups and logs</a>{steps.some((s) => s.isMock) ? <span className="tag warn">Stand-in, not real</span> : <a className="button" href={app.url} target="_blank" rel="noreferrer">Open the app</a>}</span>
   </Rig>;
 }
 
@@ -67,52 +71,51 @@ function AppSettings({ projectId, environment }: { projectId: string; environmen
     {now.data && now.data.names.length > 0 && <ul className="list">{now.data.names.map((n) => <li key={n}><code className="wrap">{n}</code><button disabled={busy} onClick={() => { if (confirm(`Remove ${n}?`)) void send({ remove: [n] }); }}>Remove</button></li>)}</ul>}
     <form className="form" onSubmit={(e) => { e.preventDefault(); void send({ text }); }}><label>Add or replace<textarea style={{ minHeight: 100 }} value={text} onChange={(e) => setText(e.target.value)} placeholder="APP_KEY=…" spellCheck={false} autoComplete="off" required /><small>One in each line, like in a .env file.</small></label><Problem of={error ?? now.error} />{skipped.length > 0 && <div className="note">Left out, because the server sets them itself: {skipped.join(', ')}</div>}<div><button disabled={busy}>Save the settings</button></div></form></section>;
 }
+const KIND: Record<string, string> = { daily: 'By the clock', monthly: 'First of the month', 'before-restore': 'Before a backup was put back' };
+const EVERY: Record<string, string> = { '6-hours': 'every 6 hours', day: 'every night', week: 'every week' };
+const size = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1000))} KB`);
+function BackupsOf({ projectId, environment }: { projectId: string; environment: string }) {
+  const q = `environment=${encodeURIComponent(environment)}`; const { data: b, error, reload } = useApi<Backups | null>(`/projects/${projectId}/backups?${q}`); const { busy, error: failed, act } = useAct();
+  const [key, setKey] = useState<string>(); const [all, setAll] = useState(false);
+  if (b === undefined && !error) return null;
+  if (b === null) return <section className="panel"><h2>Backups</h2><p className="soft">This app has none. Level 4 of the guided setup adds encrypted copies at another company.</p><div><a className="button" href="#/setup">Add backups</a></div></section>;
+  const card = b && key && `Recovery key for the backups of a Skyrig app\n\nKey:       ${key}\nBucket:    ${b.bucket}\nCompany:   ${b.provider}\n\nWithout this key nobody can open the backups. With it, they open without Skyrig too:\nhttps://github.com/zaimzamzuri/skyrig/blob/main/docs/GUIDE.md#open-a-backup-without-skyrig\n`;
+  return <section className="panel"><div className="row between"><h2>Backups</h2>{b && <span className="row"><span className={`tag ${b.late ? 'bad' : 'good'}`}>{b.late ? 'The latest one is overdue' : 'Up to date'}</span><button onClick={reload}>Look again</button></span>}</div><Problem of={error ?? failed} />
+    {b && <><p className="soft">Encrypted copies at {b.provider}, {EVERY[b.every] ?? b.every} and before each new version. They stay for {b.keepDays} days, and one from each month for a year.</p>
+      {b.backups.length > 0 && <ul className="list">{(all ? b.backups : b.backups.slice(0, 5)).map((x) => <li key={x.name}><span>{when(x.at)} <span className="soft">{KIND[x.name.split('/')[1] ?? ''] ?? ''}, {size(x.bytes)}</span></span><button disabled={busy} onClick={() => void act(async () => { const p = await api<Plan>(`/projects/${projectId}/restore-plan`, { environment, backup: x.name }); go(`/plans/${p.id}`); })}>Put this one back</button></li>)}</ul>}
+      {b.backups.length > 5 && !all && <div><button className="quiet" onClick={() => setAll(true)}>Show all {b.backups.length}</button></div>}
+      <div className="note stack"><p><strong>Keep the recovery key outside this computer.</strong> If this computer is lost, it is the only way to open the backups.</p>
+        {key ? <><p className="mono wrap">{key}</p><div className="row"><a className="button" download={`${b.bucket}-recovery-key.txt`} href={`data:text/plain;charset=utf-8,${encodeURIComponent(card!)}`}>Save it as a file</a><button onClick={() => setKey(undefined)}>Hide it</button></div></> : <div><button disabled={busy} onClick={() => void act(async () => { setKey((await api<{ key: string }>(`/projects/${projectId}/recovery-key?${q}`)).key); })}>Show the recovery key</button></div>}</div></>}</section>;
+}
 function AppPage({ id }: { id: string }) {
   const apps = useApi<Deployment[]>('/deployments'); const logs = useApi<{ at: string; text: string }[]>(`/deployments/${id}/logs`); const { busy, error, act } = useAct();
   const app = apps.data?.find((a) => a.id === id);
   if (!app) return <Problem of={apps.error} />;
   const all = apps.data!.filter((a) => a.projectId === app.projectId && a.environment === app.environment);
-  return <><Head title="Versions and logs" text={`${app.environment}: ${app.url}`} /><Problem of={error} />
+  return <><Head title="Versions, backups and logs" text={`${app.environment}: ${app.url}`} /><Problem of={error} />
     <section className="panel"><h2>Versions</h2><p className="soft">Going back changes the app only. The database stays as it is now.</p><ul className="list">{all.map((a, i) => <li key={a.id}><span className="wrap">{when(a.createdAt)} <span className="soft">{a.revision}</span></span>{i === 0 ? <span className={`tag ${a.health === 'healthy' ? 'good' : 'bad'}`}>{a.health === 'healthy' ? 'Online now' : 'Online, with problems'}</span> : a.revision !== all[0]!.revision && <button disabled={busy} onClick={() => { if (confirm('Send visitors back to this version?')) void act(async () => { try { await api(`/deployments/${a.id}/rollback`, {}); } finally { apps.reload(); } }); }}>Go back to this one</button>}</li>)}</ul></section>
+    <BackupsOf projectId={app.projectId} environment={app.environment} />
     <AppSettings projectId={app.projectId} environment={app.environment} />
     <section className="panel"><div className="row between"><h2>Latest lines</h2><button onClick={logs.reload}>Look again</button></div><Problem of={logs.error} />{logs.data && <pre>{logs.data.map((l) => `${l.at}  ${l.text}`).join('\n') || 'The app wrote nothing yet.'}</pre>}</section></>;
-}
-
-function Setup() {
-  const [f, set] = useState({ runtime: 'php', database: 'mysql', files: 'no', region: 'singapore', costMode: 'free-tier-optimized', name: 'my-stack' }); const { busy, error, act } = useAct();
-  const Pick = ({ k, title, of }: { k: keyof typeof f; title: string; of: [string, string, string?][] }) => <fieldset className="panel"><legend>{title}</legend><div className="cards tight">{of.map(([v, t, about]) => <label key={v} className="pick"><input type="radio" name={k} value={v} checked={f[k] === v} onChange={() => set({ ...f, [k]: v })} /><span>{t}{about && <small>{about}</small>}</span></label>)}</div></fieldset>;
-  const save = (e: FormEvent) => { e.preventDefault(); void act(async () => {
-    const spec = { policies: { costMode: f.costMode }, region: { preferred: f.region }, compute: { runtime: f.runtime, preferredProviders: ['google-cloud-run'] },
-      ...(f.database === 'none' ? {} : { database: { engine: f.database, preferredProviders: [f.database === 'mysql' ? 'tidb-cloud' : 'neon'] } }), ...(f.files === 'yes' ? { storage: { preferredProviders: ['cloudflare'] } } : {}) };
-    const r = await api<{ id: string }>('/blueprints', { manifest: JSON.stringify({ apiVersion: 'skyrig/v1', kind: 'StackBlueprint', metadata: { name: f.name, version: 1 }, spec }) });
-    await api(`/blueprints/${r.id}/default`, {}); go('/clouds');
-  }); };
-  return <><Head title="Set up Skyrig" text="Six short questions. The answers become your favourite stack, and you can change it at any time. Nothing is created in a cloud." /><form className="stack" onSubmit={save}>
-    {Pick({ k: 'runtime', title: 'What do you build with?', of: [['php', 'PHP'], ['node', 'Node.js'], ['python', 'Python'], ['go', 'Go'], ['docker', 'A container']] })}
-    {Pick({ k: 'database', title: 'Which database?', of: [['mysql', 'MySQL', 'TiDB Cloud'], ['postgresql', 'PostgreSQL', 'Neon'], ['none', 'None']] })}
-    {Pick({ k: 'files', title: 'Does the app keep files, like uploaded pictures?', of: [['no', 'No'], ['yes', 'Yes', 'Cloudflare R2. It needs a payment method.']] })}
-    {Pick({ k: 'region', title: 'Where are your visitors?', of: [['singapore', 'Southeast Asia', 'Singapore'], ['us-east', 'America, east'], ['us-west', 'America, west'], ['europe', 'Europe']] })}
-    {Pick({ k: 'costMode', title: 'How careful with money?', of: [['free-tier-optimized', 'Stay in the free amounts', 'The provider can bill what goes above them. You see that before you approve.'], ['strict-zero', 'Never anything that can bill', 'Skyrig refuses every such service. Today that includes the only app server it knows, so it can plan no whole app this way.']] })}
-    <section className="panel"><label>Name of the stack<input value={f.name} onChange={(e) => set({ ...f, name: e.target.value })} required pattern="[a-z0-9][a-z0-9\-]{0,62}" title="Small letters, digits and hyphens" /></label><Problem of={error} /><div><button className="go" disabled={busy}>Save and choose clouds</button></div></section></form></>;
 }
 
 function Clouds() {
   const { data, error, reload } = useApi<Provider[]>('/providers'); const stacks = useApi<Stack[]>('/blueprints');
   const mine = stacks.data?.find((s) => s.isDefault); const spec = mine?.manifest.spec;
-  const wanted = [spec?.compute, spec?.database, spec?.storage].flatMap((x) => x?.preferredProviders?.[0] ?? []);
-  const missing = wanted.filter((w) => data?.some((p) => p.id === w && !p.accounts.some((a) => a.status === 'connected')));
+  const wanted = [spec?.compute, spec?.database, spec?.storage, spec?.backup, spec?.balancer].flatMap((x) => x?.preferredProviders?.[0] ?? []);
+  const missing = [...new Set(wanted)].filter((w) => data?.some((p) => p.id === w && !p.accounts.some((a) => a.status === 'connected')));
   return <><Head title="Clouds" text="Connect accounts that you own. Keys go into the key store of this computer, and no program can read them back from Skyrig." /><Problem of={error} />{mine && missing.length > 0 && <div className="note">Your favourite stack, {mine.name}, still needs: {missing.map((m) => data?.find((p) => p.id === m)?.name ?? m).join(', ')}.</div>}{mine && data && missing.length === 0 && <div className="note good">Everything your favourite stack needs is connected. <a href="#/deploy">Deploy an app</a></div>}<div className="cards">{data?.map((p) => <Cloud key={p.id} p={p} reload={reload} />)}</div></>;
 }
-function Cloud({ p, reload }: { p: Provider; reload: () => void }) {
-  const [open, setOpen] = useState(false); const [secret, setSecret] = useState(''); const { busy, error, act } = useAct();
+export function Cloud({ p, reload, guide = false }: { p: Provider; reload: () => void; guide?: boolean }) {
+  const [open, setOpen] = useState(guide); const [secret, setSecret] = useState(''); const { busy, error, act } = useAct();
   const live = p.accounts.filter((a) => a.status === 'connected');
   const connect = (e: FormEvent) => { e.preventDefault(); void act(async () => { await api('/providers/connect', { provider: p.id, secret: secret.trim() }); setSecret(''); setOpen(false); reload(); }); };
   return <section className="panel" aria-label={p.name}>
     <div className="row between"><h2>{p.name}</h2>{p.isMock ? <span className="tag warn">Not real</span> : live.length > 0 && <span className="tag good">Connected</span>}</div>
-    {p.capabilities.map((c) => <div key={c.service} className="row"><Tag of={c.classification} map={FREE} />{c.needsBilling && <span className="tag warn">Needs a payment method</span>}<span className="soft">{[...(c.engines ?? []), ...(c.runtimes ?? []), ...(c.kind === 'storage' ? ['files'] : [])].join(', ')}</span></div>)}
-    {p.capabilities.some((c) => c.hiddenCosts.length > 0) && <ul className="soft">{p.capabilities.flatMap((c) => c.hiddenCosts).map((h) => <li key={h}>{h}</li>)}</ul>}
+    {p.capabilities.map((c) => <div key={c.service} className="row"><Tag of={c.classification} map={FREE} />{c.needsBilling && <span className="tag warn">Needs a payment method</span>}<span className="soft">{[...(c.engines ?? []), ...(c.runtimes ?? []), ...({ storage: ['files'], backup: ['backups'], balancer: ['balancer'] }[c.kind] ?? [])].join(', ')}</span></div>)}
+    {p.capabilities.some((c) => c.hiddenCosts.length + (c.notes?.length ?? 0) > 0) && <ul className="soft">{[...new Set(p.capabilities.flatMap((c) => [...c.hiddenCosts, ...(c.notes ?? [])]))].map((h) => <li key={h}>{h}</li>)}</ul>}
     {live.length > 0 && <ul className="list">{live.map((a) => <li key={a.id}><span className="wrap">{a.label}</span><span className="row"><button disabled={busy} onClick={() => void act(async () => { await api(`/providers/${a.id}/refresh`, {}); reload(); })}>Look again</button><button className="quiet" disabled={busy} onClick={() => { if (confirm(`Forget the key of ${a.label}? Nothing in the cloud is deleted.`)) void act(async () => { await api(`/providers/${a.id}/disconnect`, {}); reload(); }); }}>Disconnect</button></span></li>)}</ul>}
-    {open ? <form className="form" onSubmit={connect}><p className="soft">{p.keyHelp.text}{p.keyHelp.url.startsWith('https://') && <> <a href={p.keyHelp.url} target="_blank" rel="noreferrer">How to make one</a></>}</p>
+    {open ? <form className="form" onSubmit={connect}>{p.keyHelp.steps && <ol className="how">{p.keyHelp.steps.map((h) => <li key={h}>{h}</li>)}</ol>}<p className="soft">{p.keyHelp.text}{p.keyHelp.url.startsWith('https://') && <> <a href={p.keyHelp.url} target="_blank" rel="noreferrer">Open the page for it</a></>}</p>
       <label>Key{p.id === 'google-cloud-run' ? <textarea value={secret} onChange={(e) => setSecret(e.target.value)} spellCheck={false} autoComplete="off" style={{ minHeight: 120 }} required /> : <input type="password" value={secret} onChange={(e) => setSecret(e.target.value)} autoComplete="off" required />}</label>
       <div className="row"><button className="go" disabled={busy}>{busy ? 'Checking the key…' : 'Connect'}</button><button type="button" className="quiet" onClick={() => { setOpen(false); setSecret(''); }}>Cancel</button></div></form>
       : <div><button className={live.length > 0 ? '' : 'go'} onClick={() => setOpen(true)}>{live.length > 0 ? 'Connect another account' : 'Connect'}</button></div>}
@@ -124,8 +127,8 @@ function Stacks() {
   const saved = useApi<Stack[]>('/blueprints'); const presets = useApi<Preset[]>('/presets'); const [text, setText] = useState<string>(); const { busy, error, act } = useAct();
   const save = (manifest: string) => act(async () => { await api('/blueprints', { manifest }); setText(undefined); saved.reload(); });
   if (text !== undefined) return <><Head title="Edit the stack" text="A name that exists already gets a new version, and a new name makes a copy. This text holds no secrets, so you can share it. Apps that are online do not change." /><form className="form" style={{ maxWidth: 760 }} onSubmit={(e) => { e.preventDefault(); void save(text); }}><label>Stack, written in YAML<textarea value={text} onChange={(e) => setText(e.target.value)} spellCheck={false} /></label><Problem of={error} /><div className="row"><button className="go" disabled={busy}>Save the stack</button><button type="button" className="quiet" onClick={() => setText(undefined)}>Cancel</button></div></form></>;
-  return <><Head title="Stacks" text="A stack says which kind of database, storage and server an app gets. It never holds a password."><a className="button" href="#/setup">Answer questions instead</a></Head><Problem of={error ?? saved.error} />
-    {saved.data && saved.data.length > 0 && <section className="panel"><h2>Yours</h2><ul className="list">{saved.data.map((s) => <li key={s.id}><span><strong>{s.name}</strong> {s.isDefault && <span className="tag good">Favourite</span>} <span className="soft">version {s.version}: {[s.manifest.spec.compute.runtime, s.manifest.spec.database?.engine, s.manifest.spec.storage ? 'files' : undefined].filter(Boolean).join(', ')}</span></span><span className="row">{!s.isDefault && <button disabled={busy} onClick={() => void act(async () => { await api(`/blueprints/${s.id}/default`, {}); saved.reload(); })}>Make it my favourite</button>}<button onClick={() => setText(JSON.stringify(s.manifest, null, 2))}>Edit or copy</button><a className="button" href="#/deploy">Deploy</a></span></li>)}</ul></section>}
+  return <><Head title="Stacks" text="A stack says which kind of database, storage and server an app gets. It never holds a password."><a className="button" href="#/setup">Use the guided setup</a></Head><Problem of={error ?? saved.error} />
+    {saved.data && saved.data.length > 0 && <section className="panel"><h2>Yours</h2><ul className="list">{saved.data.map((s) => <li key={s.id}><span><strong>{s.name}</strong> <span className="tag">Level {levelOf(s.manifest.spec)}</span> {s.isDefault && <span className="tag good">Favourite</span>} <span className="soft">version {s.version}: {[s.manifest.spec.compute.runtime, s.manifest.spec.database?.engine, s.manifest.spec.storage ? 'files' : undefined, s.manifest.spec.backup ? 'backup' : undefined, s.manifest.spec.balancer ? 'two copies' : undefined].filter(Boolean).join(', ')}</span></span><span className="row">{!s.isDefault && <button disabled={busy} onClick={() => void act(async () => { await api(`/blueprints/${s.id}/default`, {}); saved.reload(); })}>Make it my favourite</button>}<button onClick={() => setText(JSON.stringify(s.manifest, null, 2))}>Edit or copy</button><a className="button" href="#/deploy">Deploy</a></span></li>)}</ul></section>}
     <section className="cards">{presets.data?.map((p) => <article className="panel" key={p.id}><h2>{p.title}</h2><p className="soft">{p.about}</p><div className="row"><button className="go" disabled={busy} onClick={() => void save(p.manifest)}>Save this stack</button><button disabled={busy} onClick={() => setText(p.manifest)}>Change it first</button></div></article>)}</section></>;
 }
 
@@ -134,7 +137,7 @@ function Deploy() {
   const [f, set] = useState({ name: '', stack: '', from: 'directory', place: '', environment: 'production', settings: '' });
   const on = (k: keyof typeof f) => (e: { target: { value: string } }) => set({ ...f, [k]: e.target.value });
   if (!stacks.data || !projects.data) return <Problem of={stacks.error ?? projects.error} />;
-  if (stacks.data.length === 0) return <><Head title="Deploy an app" text="Choose a stack first. It says what the app needs." /><div className="row"><a className="button go" href="#/setup">Answer six questions</a><a className="button" href="#/stacks">See ready-made ones</a></div></>;
+  if (stacks.data.length === 0) return <><Head title="Deploy an app" text="Choose a stack first. It says what the app needs." /><div className="row"><a className="button go" href="#/setup">Start the guided setup</a><a className="button" href="#/stacks">See ready-made ones</a></div></>;
   const submit = (e: FormEvent) => { e.preventDefault(); void act(async () => {
     const projectId = projects.data!.find((p) => p.name === f.name)?.id ?? (await api<{ id: string }>('/projects', { name: f.name })).id;
     projects.reload();
@@ -156,28 +159,31 @@ function PlanPage({ id }: { id: string }) {
   const { data: p, error } = useApi<Plan>(`/plans/${id}`); const providers = useApi<Provider[]>('/providers'); const { busy, error: failed, act } = useAct();
   if (!p) return <Problem of={error} />;
   const nameOf = (id: string) => providers.data?.find((x) => x.id === id)?.name ?? id;
-  const old = Date.parse(p.expiresAt) < Date.now();
-  return <><Head title={`Plan for ${p.body.projectName}`} text={`${p.body.environment}, valid until ${when(p.expiresAt)}`} />
+  const old = Date.parse(p.expiresAt) < Date.now(); const back = p.body.steps[0]?.id === 'restore';
+  return <>{wizard.load()?.planId === id && <Stops at={4} />}<Head title={back ? `Put a backup of ${p.body.projectName} back` : `Plan for ${p.body.projectName}`} text={`${p.body.environment}, valid until ${when(p.expiresAt)}`} />
     {p.body.usesMock && <div className="note">This plan uses the stand-in cloud. Nothing real will be created.</div>}
-    <section className="panel"><h2>What will happen</h2><ol className="steps">{p.body.steps.map((s, i) => <li key={s.id}><span className="n">{i + 1}</span><div>{s.title}{p.body.choices[s.id] && <Why c={p.body.choices[s.id]!} nameOf={nameOf} />}</div><span className="tag">{s.action === 'reuse' ? 'exists' : s.action === 'deploy' ? 'app' : 'new'}</span></li>)}</ol>
-      <p className="soft wrap">App: {p.body.source.directory ?? p.body.source.image}{p.body.app && `, ${p.body.app.files} files, ${(p.body.app.bytes / 1048576).toFixed(1)} MB`}</p>
-      {p.body.settings.names.length > 0 && <p className="soft wrap">Settings: {p.body.settings.names.join(', ')}</p>}
+    <section className="panel"><h2>What will happen</h2><ol className="steps">{p.body.steps.map((s, i) => <li key={s.id}><span className="n">{i + 1}</span><div>{s.title}{p.body.choices[s.id] && <Why c={p.body.choices[s.id]!} nameOf={nameOf} />}</div><span className="tag">{s.action === 'reuse' ? 'exists' : s.id === 'restore' ? 'replaces data' : s.id === 'compute' || s.id === 'second' ? 'app' : 'new'}</span></li>)}</ol>
+      {!back && <p className="soft wrap">App: {p.body.app?.directory ?? p.body.source.directory ?? p.body.source.image}{p.body.app && `, ${p.body.app.files} files, ${(p.body.app.bytes / 1048576).toFixed(1)} MB`}</p>}
+      {!back && p.body.settings.names.length > 0 && <p className="soft wrap">Settings: {p.body.settings.names.join(', ')}</p>}
       {p.body.app && p.body.app.leftOut.length > 0 && <p className="soft wrap">Stays on this computer: {p.body.app.leftOut.join(', ')}</p>}</section>
     <section className="panel"><div className="row"><h2>Cost</h2>{p.body.costUSD === 0 ? <span className="tag good">Cannot bill</span> : <span className="tag warn">Can bill above the free amount</span>}</div><p>{p.body.costNote}</p>{p.body.risks.length > 0 && <ul className="note">{p.body.risks.map((r) => <li key={r}>{r}</li>)}</ul>}</section>
     <section className="panel"><h2>You approve</h2><ul>{p.body.needsApproval.map((n) => <li key={n}>{n}</li>)}</ul><Problem of={failed} />
-      <div className="row"><button className="go" disabled={busy || old} onClick={() => void act(async () => { await api(`/plans/${id}/approve`, { hash: p.hash }); const r = await api<{ operationId: string }>(`/plans/${id}/apply`, {}, { 'idempotency-key': `window-${id}` }); go(`/operations/${r.operationId}`); })}>Approve and deploy</button>
+      <div className="row"><button className="go" disabled={busy || old} onClick={() => void act(async () => { await api(`/plans/${id}/approve`, { hash: p.hash }); const r = await api<{ operationId: string }>(`/plans/${id}/apply`, {}, { 'idempotency-key': `window-${id}` }); go(`/operations/${r.operationId}`); })}>{back ? 'Approve and put it back' : 'Approve and deploy'}</button>
         <button disabled={busy || old} onClick={() => void act(async () => { await api(`/plans/${id}/approve`, { hash: p.hash }); go('/work'); })}>Approve only, my agent goes on</button></div>{old && <p className="soft">This plan is too old. Please make a new one.</p>}</section></>;
 }
 function OperationPage({ id }: { id: string }) {
   const [end, setEnd] = useState(false); const { data: o, error, reload } = useApi<Operation>(`/operations/${id}`, end ? 0 : 1000); const { busy, error: failed, act } = useAct();
   useEffect(() => { if (o) setEnd(ENDED.includes(o.state)); }, [o]);
+  const apps = useApi<Deployment[]>(`/deployments?of=${id}-${end}`); const app = apps.data?.find((a) => a.projectId === o?.projectId);
   if (!o) return <Problem of={error} />;
-  const WORD: Record<string, string> = { database: 'Database', storage: 'Files', compute: 'App' };
-  return <><Head title="Deployment" text={when(o.createdAt)}>{!end && <button disabled={busy} onClick={() => void act(async () => { await api(`/operations/${id}/cancel`, {}); reload(); })}>Stop after this step</button>}</Head>
+  const mine = wizard.load(); const guided = mine?.planId === o.planId; const back = o.steps[0]?.id === 'restore'; const well = o.state === 'SUCCEEDED';
+  return <>{guided && <Stops at={5} />}<Head title={back ? 'Putting a backup back' : 'Deployment'} text={when(o.createdAt)}>{!end && <button disabled={busy} onClick={() => void act(async () => { await api(`/operations/${id}/cancel`, {}); reload(); })}>Stop after this step</button>}</Head>
     <section className="panel" aria-live="polite"><div className="row between"><h2>{o.deployment ? <a className="wrap" href={o.deployment.url} target="_blank" rel="noreferrer">{o.deployment.url}</a> : 'Steps'}</h2><Tag of={o.state} map={STATE} /></div>
       <ol className="steps">{o.steps.map((s, i) => <li key={s.id} className={s.state}><span className="n">{i + 1}</span><span>{WORD[s.id] ?? s.id}</span><span className="soft">{s.state === 'done' ? 'Done' : s.state === 'started' ? (end ? 'Did not finish' : 'Working') : 'Not started'}</span></li>)}</ol></section>
     {o.error && <div className="note bad" role="alert">{o.error.message} What was made so far is kept.</div>}<Problem of={failed} />
-    {(o.state === 'FAILED' || o.state === 'PARTIAL_FAILURE') && <div><button className="go" disabled={busy} onClick={() => void act(async () => { await api(`/operations/${id}/retry`, {}); setEnd(false); reload(); })}>Go on from here</button></div>}</>;
+    {(o.state === 'FAILED' || o.state === 'PARTIAL_FAILURE') && <div><button className="go" disabled={busy} onClick={() => void act(async () => { await api(`/operations/${id}/retry`, {}); setEnd(false); reload(); })}>Go on from here</button></div>}
+    {well && o.steps.some((s) => s.id === 'vault') && <div className="note"><p><strong>One thing is left for you.</strong> Save the recovery key of the backups outside this computer. You find it on the page of the app, under Backups.</p></div>}
+    {well && <div className="row">{app && <a className="button go" href={`#/apps/${app.id}`}>Go to the app</a>}{guided && mine.level < 5 && <button onClick={() => { wizard.save({ ...mine, level: mine.level + 1, at: 0, planId: undefined }); go('/setup'); }}>Raise it to level {mine.level + 1}</button>}</div>}</>;
 }
 function Work() {
   const ops = useApi<Operation[]>('/operations', 3000); const projects = useApi<Project[]>('/projects');
@@ -217,7 +223,7 @@ function Door({ setUp, done }: { setUp: boolean; done: () => void }) {
     {!setUp && <label>Once more<input type="password" value={again} onChange={(e) => setAgain(e.target.value)} required autoComplete="new-password" /></label>}
     {differ && <div className="note bad">The two are not the same.</div>}<Problem of={error} /><button className="go" disabled={busy || differ}>{setUp ? 'Sign in' : 'Start'}</button></form></div>;
 }
-const PAGES: [string, string, () => ReactNode][] = [['/', 'Overview', () => <Overview />], ['/deploy', 'Deploy', () => <Deploy />], ['/work', 'Work', () => <Work />], ['/stacks', 'Stacks', () => <Stacks />], ['/clouds', 'Clouds', () => <Clouds />], ['/limits', 'Free limits', () => <Limits />], ['/agents', 'Agents and keys', () => <Agents />], ['/record', 'Record', () => <Log />]];
+const PAGES: [string, string, () => ReactNode][] = [['/', 'Overview', () => <Overview />], ['/setup', 'Guided setup', () => <Setup />], ['/deploy', 'Deploy', () => <Deploy />], ['/work', 'Work', () => <Work />], ['/stacks', 'Stacks', () => <Stacks />], ['/clouds', 'Clouds', () => <Clouds />], ['/limits', 'Free limits', () => <Limits />], ['/agents', 'Agents and keys', () => <Agents />], ['/record', 'Record', () => <Log />]];
 function StopSwitch() {
   const h = useApi<{ paused: boolean }>('/health', 10_000); const { busy, act } = useAct(); const on = h.data?.paused === true;
   const flip = () => { if (on || confirm('Stop all changes? Running work ends after its current step. Apps that are online stay online.')) void act(async () => { await api('/pause', { on: !on }); h.reload(); }); };
@@ -237,8 +243,8 @@ function App() {
   if (door === '?') return null;
   if (door !== 'open') return <Door setUp={door === 'closed'} done={() => setDoor('open')} />;
   const [, kind, id] = path.split('/');
-  const page = kind === 'plans' && id ? <PlanPage key={id} id={id} /> : kind === 'operations' && id ? <OperationPage key={id} id={id} /> : kind === 'setup' ? <Setup /> : kind === 'apps' && id ? <AppPage key={id} id={id} /> : (PAGES.find(([p]) => p === path) ?? PAGES[0]!)[2]();
-  const here = kind === 'apps' || kind === 'setup' ? '/' : kind === 'plans' ? '/deploy' : kind === 'operations' ? '/work' : path;
+  const page = kind === 'plans' && id ? <PlanPage key={id} id={id} /> : kind === 'operations' && id ? <OperationPage key={id} id={id} /> : kind === 'apps' && id ? <AppPage key={id} id={id} /> : (PAGES.find(([p]) => p === path) ?? PAGES[0]!)[2]();
+  const here = kind === 'apps' ? '/' : kind === 'plans' ? '/deploy' : kind === 'operations' ? '/work' : path;
   return <div className="shell"><div className="side"><a className="brand" href="#/"><img src="/mark.svg" alt="" />Skyrig</a><nav aria-label="Main">{PAGES.map(([p, t]) => <a key={p} href={`#${p}`} aria-current={p === here ? 'page' : undefined}>{t}</a>)}</nav>
     <footer><StopSwitch /><label><small>Colours</small><select value={theme} onChange={(e) => setTheme(e.target.value)}><option value="system">Like this computer</option><option value="light">Light</option><option value="dark">Dark</option></select></label><button className="quiet" onClick={() => void api('/session/end', {}).finally(() => setDoor('closed'))}>Sign out</button></footer></div><main>{page}</main></div>;
 }

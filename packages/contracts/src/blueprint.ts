@@ -20,6 +20,10 @@ const needsProvider = (v: { strategy: string; preferredProviders?: string[] | un
   if (v.strategy === 'preferred' && n === 0) ctx.addIssue({ code: 'custom', path: ['preferredProviders'], message: 'a preferred choice names at least one provider' });
 };
 
+/** Every how often a backup is made. */
+export const BackupRhythm = z.enum(['6-hours', 'day', 'week']);
+export type BackupRhythm = z.infer<typeof BackupRhythm>;
+
 /** Every object is strict: an unknown key, for example a pasted password, is refused and not carried along. */
 export const StackBlueprint = z.strictObject({
   apiVersion: z.literal('skyrig/v1'),
@@ -46,6 +50,8 @@ export const StackBlueprint = z.strictObject({
       scaleToZero: z.boolean().default(true),
       memoryMiB: z.int().min(128).max(32768).default(512),
       maxInstances: z.int().min(1).max(100).default(1),
+      /** Only for static sites: every unknown address gets the start page, as single-page apps want it. */
+      singlePage: z.boolean().optional(),
     }).superRefine(needsProvider),
     database: z.strictObject({
       engine: DatabaseEngine,
@@ -54,6 +60,22 @@ export const StackBlueprint = z.strictObject({
     }).superRefine(needsProvider).optional(),
     storage: z.strictObject({ type: z.literal('s3').default('s3'), ...choice }).superRefine(needsProvider).optional(),
     network: z.strictObject({ provider: id, tls: z.literal(true).default(true) }).optional(),
+    /** A second copy of the app in another region, and a balancer in front of both. */
+    balancer: z.strictObject({
+      ...choice,
+      secondRegion: id.optional(),
+      /** spread: both copies work. failover: the second one only when the first does not answer. */
+      mode: z.enum(['spread', 'failover']).default('spread'),
+    }).superRefine(needsProvider).optional(),
+    /** Encrypted copies of the database and the files, at another company than the app. */
+    backup: z.strictObject({
+      ...choice,
+      every: BackupRhythm.default('day'),
+      keepDays: z.int().min(7).max(365).default(30),
+    }).superRefine(needsProvider).optional(),
+  }).superRefine((s, ctx) => {
+    if (s.compute.runtime === 'static') for (const k of ['database', 'storage', 'balancer', 'backup'] as const) if (s[k]) ctx.addIssue({ code: 'custom', path: [k], message: 'a static site has no use for this' });
+    if (s.backup && !s.database && !s.storage) ctx.addIssue({ code: 'custom', path: ['backup'], message: 'there is no database and no storage to back up' });
   }),
 });
 export type StackBlueprint = z.infer<typeof StackBlueprint>;

@@ -6,6 +6,7 @@ import { gzipSync } from 'node:zlib';
 import { SkyrigError } from '@skyrig/contracts';
 
 export interface Inspection { directory: string; digest: string; files: number; bytes: number; runtime: string; hasDockerfile: boolean; leftOut: string[] }
+export interface SiteFile { path: string; data: Buffer }
 interface Entry { path: string; data: Buffer; executable: boolean }
 
 const MAX_BYTES = 100 * 1024 * 1024;
@@ -68,6 +69,36 @@ export function pack(directory: string, digest: string): Buffer {
   const { entries } = collect(directory);
   if (digestOf(entries) !== digest) throw new SkyrigError('RESOURCE_CONFLICT', 'The app was changed after this plan was made. Please make a new plan.');
   return gzipSync(Buffer.concat([...entries.flatMap((e) => tarEntry(e)), Buffer.alloc(1024)]));
+}
+
+/** Where building tools put a finished site. */
+const BUILT = ['dist', 'build', 'out', '_site', 'public'];
+const MAX_SITE_FILE = 25 * 1024 * 1024;
+/** The folder with the finished pages. A folder of source code is not a site, so Skyrig says what is missing and does not publish it by mistake. */
+export function siteFolder(directory: string): string {
+  if (!isAbsolute(directory)) throw new SkyrigError('VALIDATION_FAILED', 'Please give the full path of the app.');
+  const has = (d: string) => existsSync(join(d, 'index.html'));
+  const source = existsSync(join(directory, 'package.json'));
+  if (has(directory) && !source) return directory;
+  const built = BUILT.map((b) => join(directory, b)).find(has);
+  if (built) return built;
+  if (!existsSync(directory)) throw new SkyrigError('VALIDATION_FAILED', 'This folder does not exist.');
+  throw new SkyrigError('VALIDATION_FAILED', source
+    ? 'This is the source code of a site. Build it first, for example with npm run build. Skyrig then takes the finished pages from the folder dist, build, out, _site or public.'
+    : 'No site was found in this folder. A site has a file index.html.');
+}
+/** The files of a static site, exactly as they were planned. */
+export function siteFiles(directory: string, digest: string): SiteFile[] {
+  const { entries } = collect(directory);
+  if (digestOf(entries) !== digest) throw new SkyrigError('RESOURCE_CONFLICT', 'The app was changed after this plan was made. Please make a new plan.');
+  const big = entries.find((e) => e.data.length > MAX_SITE_FILE);
+  if (big) throw new SkyrigError('VALIDATION_FAILED', `${big.path} is bigger than 25 MB. A static site cannot carry it.`);
+  return entries.map(({ path, data }) => ({ path, data }));
+}
+/** Packs a few files that Skyrig brings itself. */
+export function packTexts(files: Record<string, string>): { digest: string; pack: () => Promise<Buffer> } {
+  const entries = Object.entries(files).sort(([a], [b]) => (a < b ? -1 : 1)).map(([path, text]) => ({ path, data: Buffer.from(text), executable: path.endsWith('.sh') }));
+  return { digest: digestOf(entries), pack: async () => gzipSync(Buffer.concat([...entries.flatMap((e) => tarEntry(e)), Buffer.alloc(1024)])) };
 }
 
 function header(name: string, size: number, mode: number, type: string): Buffer {

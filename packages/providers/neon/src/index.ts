@@ -41,7 +41,8 @@ export function neon(o: Pick<HttpOptions, 'fetch' | 'sleep'> & { baseUrl?: strin
     return env(uri);
   };
   return {
-    id: 'neon', name: 'Neon', isMock: false, capabilities: [capability], keyHelp: { url: 'https://neon.com/docs/manage/api-keys', text: 'Make a personal or an organization API key. The free plan needs no card.' },
+    id: 'neon', name: 'Neon', isMock: false, capabilities: [capability], keyHelp: { url: 'https://neon.com/docs/manage/api-keys', text: 'Make a personal or an organization API key. The free plan needs no card.',
+      steps: ['Sign up at Neon with the free plan.', 'Open Account settings, then API keys.', 'Create a key and copy it. It is shown once.'] },
     async authenticate({ secret, signal }) {
       const h = http(secret);
       const s = signal ? { signal } : {};
@@ -50,7 +51,7 @@ export function neon(o: Pick<HttpOptions, 'fetch' | 'sleep'> & { baseUrl?: strin
         : (await h.json<{ organizations: Org[] }>({ path: 'users/me/organizations', ...s })).organizations;
       return orgs.map((x) => ({ externalId: x.id, label: x.name, billing: x.plan === undefined ? 'unknown' as const : /^free/i.test(x.plan) ? 'inactive' as const : 'active' as const }));
     },
-    inventory: async (c) => (await projects(c)).map(found),
+    inventory: async (c) => ({ found: (await projects(c)).map(found), unseen: [] }),
     async quotas(c) {
       const at = new Date().toISOString();
       const out: QuotaObservation[] = [];

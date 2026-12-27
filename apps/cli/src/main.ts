@@ -8,6 +8,7 @@ import { OsVault, osEntries } from '@skyrig/credential-vault';
 import { VERSION, homeDir, startDaemon } from '@skyrig/daemon';
 import { Redactor } from '@skyrig/logging';
 import { createMcp } from '@skyrig/mcp';
+import { backblaze } from '@skyrig/provider-backblaze';
 import { cloudflare } from '@skyrig/provider-cloudflare';
 import { google } from '@skyrig/provider-google';
 import { MockCloud } from '@skyrig/provider-mock';
@@ -48,7 +49,7 @@ process.exitCode = await runCli(process.argv.slice(2), {
   out: (t) => process.stdout.write(`${t}\n`), err: (t) => process.stderr.write(`${t}\n`),
   serve: async (port, open) => {
     // The stand-in only appears when somebody asks for it, so nobody mistakes it for a cloud.
-    const adapters = [google(), tidb(), neon(), cloudflare(), ...(process.env['SKYRIG_STAND_IN'] === '1' ? [Object.assign(new MockCloud(), { alwaysHealthy: true }).adapter()] : [])];
+    const adapters = [google(), tidb(), neon(), cloudflare(), backblaze(), ...(process.env['SKYRIG_STAND_IN'] === '1' ? [Object.assign(new MockCloud(), { alwaysHealthy: true }).adapter()] : [])];
     const d = await startDaemon({ port, adapters, mcp: { command: self.command, args: [...self.args, 'mcp', 'serve'] }, ...(webDir ? { webDir } : {}) });
     process.stdout.write(`Skyrig is running at ${d.url}\nStop it with Ctrl+C. Apps that are online stay online.\n`);
     if (open) openWindow(d.url);

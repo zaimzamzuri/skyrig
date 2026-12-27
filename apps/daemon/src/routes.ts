@@ -2,7 +2,7 @@ import { parseEnv } from 'node:util';
 import { parse } from 'yaml';
 import { z } from 'zod';
 import { SkyrigError } from '@skyrig/contracts';
-import { PRESETS, type Engine } from '@skyrig/core';
+import { Answers, LEVELS, PRESETS, levelStack, type Engine } from '@skyrig/core';
 import type { Store } from '@skyrig/persistence';
 import type { ProviderAdapter } from '@skyrig/provider-sdk';
 import type { Auth, Who } from './auth.ts';
@@ -50,6 +50,19 @@ export function routes({ engine, store, auth, adapters, version, mcp }: Services
     route({ method: 'POST', path: '/providers/:id/disconnect', role: 'owner', summary: 'Forget the key of an account; nothing in the cloud changes', run: async (c) => { await engine.disconnect(c.who, c.params['id']!, c.requestId); return {}; } }),
     route({ method: 'POST', path: '/providers/:id/refresh', role: 'agent', summary: 'Look again at what an account has and how much is used', run: (c) => { wide(c.who); return engine.refresh(c.who, c.params['id']!, c.requestId); } }),
     route({ method: 'GET', path: '/presets', role: 'reader', summary: 'Ready-made stacks to start from', run: () => PRESETS }),
+    route({ method: 'GET', path: '/levels', role: 'reader', summary: 'The five levels of the guided setup, from a static site to a complete system', run: () => ({ levels: LEVELS, answers: Answers.parse({}), practice: adapters.some((a) => a.isMock) }) }),
+    route({
+      method: 'POST', path: '/levels', role: 'agent', summary: 'Turn a level and its answers into a saved stack; creates nothing in a cloud',
+      body: z.strictObject({ level: z.int().min(1).max(5), answers: z.record(z.string(), z.unknown()).default({}), practice: z.boolean().default(false) }),
+      run: (c) => {
+        wide(c.who);
+        const doc = levelStack(c.body.level, c.body.answers);
+        const parts = Object.values(doc['spec'] as Record<string, { preferredProviders?: string[] }>).filter((p) => p.preferredProviders);
+        // Practice uses the stand-in cloud, where nothing is real.
+        if (c.body.practice) for (const p of parts) p.preferredProviders = adapters.filter((a) => a.isMock).map((a) => a.id);
+        return { ...engine.saveBlueprint(c.who, JSON.stringify(doc), doc), needs: [...new Set(parts.flatMap((p) => p.preferredProviders!))] };
+      },
+    }),
     route({
       method: 'GET', path: '/blueprints', role: 'reader', summary: 'Saved stacks',
       run: () => (db.prepare('SELECT b.id, b.name, b.current_version version, b.is_default isDefault, v.normalized FROM blueprints b JOIN blueprint_versions v ON v.blueprint_id = b.id AND v.version = b.current_version ORDER BY b.name').all() as { normalized: string; isDefault: number }[])
@@ -82,6 +95,13 @@ export function routes({ engine, store, auth, adapters, version, mcp }: Services
       method: 'POST', path: '/projects/:id/settings', role: 'owner', summary: "Add, replace or remove the app's own settings; text is written like a .env file",
       body: z.strictObject({ environment: z.string().default('production'), text: z.string().max(200_000).default(''), remove: z.array(z.string().max(100)).max(100).default([]) }),
       run: (c) => engine.setSettings(c.who, c.params['id']!, c.body.environment, { ...parseEnv(c.body.text), ...Object.fromEntries(c.body.remove.map((n) => [n, null])) } as Record<string, string | null>, c.requestId),
+    }),
+    route({ method: 'GET', path: '/projects/:id/backups', role: 'reader', summary: 'The copies of the database at the other company; null means this app has no backup', run: (c) => { mine(c.who, c.params['id']); return engine.backups(c.params['id']!, c.query['environment'] ?? 'production'); } }),
+    route({ method: 'GET', path: '/projects/:id/recovery-key', role: 'owner', summary: 'The key that opens the backups, to be kept outside this computer', run: (c) => engine.recoveryKey(c.who, c.params['id']!, c.query['environment'] ?? 'production', c.requestId) }),
+    route({
+      method: 'POST', path: '/projects/:id/restore-plan', role: 'agent', summary: 'Work out how to put a backup back; changes nothing until the owner approves the plan',
+      body: z.strictObject({ environment: z.string().default('production'), backup: z.string().min(1).max(200) }),
+      run: (c) => { mine(c.who, c.params['id']); return engine.planRestore(c.who, { projectId: c.params['id']!, ...c.body }); },
     }),
     route({
       method: 'POST', path: '/plans', role: 'agent', summary: 'Work out what a deployment would do; creates nothing',

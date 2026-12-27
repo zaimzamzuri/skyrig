@@ -4,10 +4,13 @@ const compute = (runtime: string) => `  compute:\n    runtime: ${runtime}\n    p
 const mysql = '  database:\n    engine: mysql\n    preferredProviders: [tidb-cloud]\n';
 const postgres = '  database:\n    engine: postgresql\n    preferredProviders: [neon]\n';
 const files = '  storage:\n    preferredProviders: [cloudflare]\n';
+const backup = '  backup:\n    preferredProviders: [backblaze-b2]\n    every: day\n    keepDays: 30\n';
 export const PRESETS: readonly { id: string; title: string; about: string; manifest: string }[] = [
+  { id: 'static-site', title: 'A static site', about: 'Finished pages at Cloudflare, free and without a payment method.', manifest: stack('static-site', '  compute:\n    runtime: static\n    preferredProviders: [cloudflare]\n').replace('free-tier-optimized', 'strict-zero') },
   { id: 'php-mysql', title: 'PHP with MySQL and files', about: 'For LaunchX, Venturi and Laravel: Cloud Run, TiDB Cloud and Cloudflare R2.', manifest: stack('php-mysql', compute('php') + mysql + files) },
   { id: 'php-postgres', title: 'PHP with PostgreSQL', about: 'Cloud Run and Neon.', manifest: stack('php-postgres', compute('php') + postgres) },
   { id: 'node-postgres', title: 'Node.js with PostgreSQL', about: 'Cloud Run and Neon.', manifest: stack('node-postgres', compute('node') + postgres) },
   { id: 'python-postgres', title: 'Python with PostgreSQL', about: 'Cloud Run and Neon.', manifest: stack('python-postgres', compute('python') + postgres) },
   { id: 'docker', title: 'Any container', about: 'Your Dockerfile or a ready image on Cloud Run.', manifest: stack('any-container', compute('docker')) },
+  { id: 'complete-php', title: 'A complete system', about: 'PHP in two regions behind a balancer, with MySQL, files and encrypted backups at Backblaze.', manifest: stack('complete-php', compute('php') + mysql + files + backup + '  balancer:\n    preferredProviders: [cloudflare]\n    mode: spread\n') },
 ];

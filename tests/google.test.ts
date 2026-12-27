@@ -46,7 +46,8 @@ const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 20
 const keyFile = JSON.stringify({ type: 'service_account', project_id: 'my-project-1', client_email: 'skyrig@my-project-1.iam.gserviceaccount.com', private_key: privateKey.export({ type: 'pkcs8', format: 'pem' }) });
 
 /** A local copy of the parts of Google's APIs that Skyrig uses, written after their official descriptions. */
-async function cloud(o: { failBuild?: boolean } = {}) {
+async function cloud(o: { failBuild?: boolean; failJob?: boolean } = {}) {
+  const jobs = new Map<string, any>(); const clocks = new Map<string, any>(); const runs: any[] = []; let looks = 0;
   const seen: string[] = []; const secrets = new Map<string, any>(); const services = new Map<string, any>(); const builds: any[] = [];
   let repo = false; let bucket = false; let enabled = false; let polls = 0; let versions = 0; let upload: Buffer | undefined; const logins: any[] = [];
   server = createServer(async (q, r) => {
@@ -79,6 +80,14 @@ async function cloud(o: { failBuild?: boolean } = {}) {
       secrets.set(id, { ...secrets.get(id), ...body }); return say(200, {});
     }
     if (path.endsWith('builds:submit')) { builds.push(body); return say(200, { buildOperation: { name: 'operations/build' } }); }
+    if (host === 'cloudscheduler') { if (q.method === 'GET') return clocks.has(path) ? say(200, {}) : no(); clocks.set(q.method === 'POST' ? body.name.replace(/^/, 'v1/') : path, body); return say(200, {}); }
+    if (host === 'run' && path.includes('/jobs')) {
+      if (path.includes('/executions/')) return say(200, ++looks % 3 ? {} : { completionTime: 'x', ...(o.failJob ? { failedCount: 1 } : { succeededCount: 1 }) });
+      if (path.endsWith(':run')) { runs.push(body); return say(200, { name: 'operations/run', metadata: { name: `${path.replace('v2/', '').replace(':run', '')}/executions/e1` } }); }
+      if (path.endsWith(':setIamPolicy')) return say(200, {});
+      if (q.method === 'GET') return jobs.has(path) ? say(200, jobs.get(path)) : no();
+      jobs.set(q.method === 'POST' ? `${path}/${u.searchParams.get('jobId')}` : path, body); return say(200, { name: 'projects/p/locations/l/operations/job' });
+    }
     if (host === 'run') {
       if (q.method === 'GET') return services.has(path) ? say(200, services.get(path)) : path.endsWith('/services') ? say(200, { services: [...services.values()] }) : no();
       const name = q.method === 'POST' ? `${path}/${u.searchParams.get('serviceId')}` : path;
@@ -90,7 +99,7 @@ async function cloud(o: { failBuild?: boolean } = {}) {
   });
   await new Promise<void>((ok) => server!.listen(0, '127.0.0.1', ok));
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  return { seen, secrets, services, builds, logins, upload: () => upload, versions: () => versions, adapter: google({ baseUrl: (h) => `${url}/${h}`, sleep: async () => undefined }), ctx: { accountId: 'my-project-1', secret: keyFile } as Context };
+  return { jobs, clocks, runs, seen, secrets, services, builds, logins, upload: () => upload, versions: () => versions, adapter: google({ baseUrl: (h) => `${url}/${h}`, sleep: async () => undefined }), ctx: { accountId: 'my-project-1', secret: keyFile } as Context };
 }
 const spec = (more: Partial<ComputeSpec> = {}): ComputeSpec => ({ name: 'shop-production-a1b2c3', region: 'singapore', image: 'example/app:1', env: { APP_ENV: 'production' }, secretEnv: { DB_HOST: 'db.test', DB_PASSWORD: 'pw-one' }, memoryMiB: 512, maxInstances: 1, scaleToZero: true, ...more });
 
@@ -146,5 +155,30 @@ describe('Google Cloud Run', () => {
     const e: any = await w.adapter.compute!.deploy(w.ctx, { ...rest, source: { digest: 'a'.repeat(64), hasDockerfile: true, pack: async () => Buffer.from('x') } }).catch((x) => x);
     expect(e).toMatchObject({ code: 'DEPLOYMENT_FAILED', message: expect.stringContaining('building the app') });
     expect(JSON.stringify(e.toBody())).not.toContain('log with');
+  });
+});
+
+describe('the backup work at Google', () => {
+  const job = (more = {}) => ({ name: 'shop-production-a1b2c3-backup', region: 'singapore', source: { digest: 'b'.repeat(64), hasDockerfile: true as const, pack: async () => Buffer.from([0x1f, 0x8b]) }, env: {}, secretEnv: { DB_HOST: 'db.test', DB_PASSWORD: 'pw-one', DATABASE_URL: 'mysql://u:pw-one@db.test/x', BACKUP_RECOVERY_KEY: 'open-sesame', BACKUP_KEY: 'b2-key' }, secretsOf: 'shop-production-a1b2c3', sharedSecrets: ['DB_PASSWORD'], schedule: '7 3 * * *', ...more });
+  it('runs by the clock of the region, shares the secrets of the app, and shows no password', async () => {
+    const w = await cloud(); await w.adapter.compute!.deploy(w.ctx, spec()); const before = w.versions();
+    const j = await w.adapter.jobs!.put(w.ctx, job());
+    expect(j).toMatchObject({ kind: 'cloud-run-job', nativeId: 'projects/my-project-1/locations/asia-southeast1/jobs/shop-production-a1b2c3-backup' });
+    const [made] = [...w.jobs.values()]; const env = made.template.template.containers[0].env;
+    expect(env).toContainEqual({ name: 'DB_PASSWORD', valueSource: { secretKeyRef: { secret: 'shop-production-a1b2c3-db-password', version: '1' } } });
+    expect(env.map((e: { name: string }) => e.name)).not.toContain('DATABASE_URL');
+    expect(JSON.stringify([made, ...w.clocks.values()])).not.toMatch(/pw-one|open-sesame|b2-key/);
+    expect(w.versions() - before).toBe(2); expect(made.template.template.maxRetries).toBe(0);
+    expect([...w.clocks.values()][0]).toMatchObject({ schedule: '7 3 * * *', timeZone: 'Asia/Singapore', httpTarget: { uri: expect.stringMatching(/^https:\/\/run\.googleapis\.com\/v2\/.*:run$/), oauthToken: { serviceAccountEmail: '4242-compute@developer.gserviceaccount.com' } } });
+    await w.adapter.jobs!.put(w.ctx, job({ schedule: '7 */6 * * *' }));
+    expect(w.clocks.size).toBe(1); expect([...w.clocks.values()][0].schedule).toBe('7 */6 * * *');
+  });
+  it('waits for the end, and believes nothing but success', async () => {
+    const w = await cloud(); const { nativeId } = await w.adapter.jobs!.put(w.ctx, job());
+    await w.adapter.jobs!.run(w.ctx, nativeId, { MODE: 'backup' });
+    expect(w.runs[0].overrides.containerOverrides[0].env).toEqual([{ name: 'MODE', value: 'backup' }]);
+    await expect(w.adapter.jobs!.run(w.ctx, 'projects/other/locations/x/jobs/y', {})).rejects.toThrow(/not an app of this account/);
+    const bad = await cloud({ failJob: true }); const b = await bad.adapter.jobs!.put(bad.ctx, job());
+    await expect(bad.adapter.jobs!.run(bad.ctx, b.nativeId, { MODE: 'backup' })).rejects.toMatchObject({ code: 'DEPLOYMENT_FAILED' });
   });
 });

@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -24,7 +24,7 @@ const stack = (over: Record<string, unknown> = {}) => ({
     database: { engine: 'mysql', preferredProviders: ['mock'] }, storage: { preferredProviders: ['mock'] }, ...over,
   },
 });
-async function world(o: { capabilities?: Capability[]; healthy?: () => boolean; now?: () => Date } = {}) {
+async function world(o: { capabilities?: Capability[]; healthy?: (url: string) => boolean; now?: () => Date } = {}) {
   const cloud = new MockCloud();
   const keys = new Map<string, Uint8Array>();
   const file = join(dir, 'skyrig.db');
@@ -33,7 +33,7 @@ async function world(o: { capabilities?: Capability[]; healthy?: () => boolean; 
     const redactor = new Redactor();
     const engine = new Engine({
       store, vault: new OsVault(memoryEntries(keys), redactor), adapters: [cloud.adapter(o.capabilities)], redactor,
-      probe: async () => (o.healthy?.() ?? true) ? { ok: true, note: 'ok' } : { ok: false, note: 'status 500' }, ...(o.now ? { now: o.now } : {}),
+      probe: async (u) => (o.healthy?.(u) ?? true) ? { ok: true, note: 'ok' } : { ok: false, note: 'status 500' }, ...(o.now ? { now: o.now } : {}),
     });
     return { store, engine };
   };
@@ -300,5 +300,82 @@ describe('choosing', () => {
   it('never swaps the database engine', async () => {
     const w = await world({ capabilities: [mockCapability('mock-sql', 'database', { engines: ['postgresql'] }), mockCapability('mock-run', 'compute', { runtimes: ['php'] })] });
     expect(why(() => w.ready({ storage: undefined }))).toContain('It has no mysql database');
+  });
+});
+
+describe('a complete system', () => {
+  const full = { backup: { preferredProviders: ['mock'], every: 'day', keepDays: 30 }, balancer: { preferredProviders: ['mock'], mode: 'spread' } };
+  const built = async (o: Parameters<typeof world>[0] = {}) => {
+    const w = await world(o); let n = 0;
+    const deploy = async (over = {}) => { const p = w.ready(over); w.engine.approve(owner, p.id, p.hash); const id = w.engine.apply(owner, p.id, `key-0000000${++n}`); await w.engine.idle(); return { p, o: w.engine.operation(id) }; };
+    return { ...w, deploy, latest: () => (w.store.db.prepare('SELECT id, url FROM deployments ORDER BY rowid DESC').all() as { id: string; url: string }[]) };
+  };
+  it('builds both copies, the balancer and the backup, in an order that never risks data', async () => {
+    const w = await built(); const { p, o } = await w.deploy(full);
+    expect(p.body.steps.map((s) => s.id)).toEqual(['database', 'storage', 'vault', 'backup', 'compute', 'second', 'balancer']);
+    expect(o).toMatchObject({ state: 'SUCCEEDED', deployment: { url: expect.stringMatching(/-front\.mock\.invalid$/) } });
+    expect(w.cloud.origins[0]).toHaveLength(2); expect(new Set(w.cloud.origins[0]).size).toBe(2);
+    expect(w.cloud.calls.filter((c) => /^(job|app|front)/.test(c))).toEqual(['job.put', 'job.backup', 'app.deploy', 'app.deploy', 'front.deploy']);
+    expect(w.cloud.seenEnv[0]).toMatchObject({ APP_URL: w.latest()[0]!.url });
+  });
+  it('gives the keys of the backup to the backup only, and stores none of them', async () => {
+    const w = await built(); await w.deploy(full);
+    for (const e of w.cloud.seenEnv) expect(Object.keys(e).filter((k) => k.startsWith('BACKUP'))).toEqual([]);
+    const job = w.cloud.seenJobs[0]!.secretEnv; expect(job).toMatchObject({ BACKUP_KEY: expect.any(String), DB_PASSWORD: w.cloud.seenEnv[0]!['DB_PASSWORD'] });
+    const { key } = await w.engine.recoveryKey(owner, w.projectId, 'production'); expect(key).toBe(job['BACKUP_RECOVERY_KEY']); expect(key).toHaveLength(40);
+    await expect(w.engine.recoveryKey(agent, w.projectId, 'production')).rejects.toThrow(/Only the owner/);
+    const dump = (w.store.db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]).map((t) => JSON.stringify(w.store.db.prepare(`SELECT * FROM ${t.name}`).all())).join();
+    expect(dump).toContain('backup.key-shown'); expect(dump).not.toContain(key); expect(dump).not.toContain(job['BACKUP_KEY']);
+  });
+  it('makes a copy before every new version, keeps the recovery key, and starts nothing when the copy fails', async () => {
+    const w = await built(); await w.deploy(full); const { key } = await w.engine.recoveryKey(owner, w.projectId, 'production');
+    await w.deploy(full); expect(w.cloud.calls.filter((c) => c === 'job.backup')).toHaveLength(2); expect(w.cloud.calls.filter((c) => c === 'vault.create')).toHaveLength(1);
+    expect((await w.engine.recoveryKey(owner, w.projectId, 'production')).key).toBe(key);
+    const apps = w.cloud.seenEnv.length; w.cloud.before = async (c) => { if (c === 'job.backup') throw new SkyrigError('DEPLOYMENT_FAILED', 'The backup did not work.'); };
+    expect((await w.deploy(full)).o.state).toBe('PARTIAL_FAILURE'); expect(w.cloud.seenEnv).toHaveLength(apps);
+  });
+  it('is not done while one copy is down, even though the balancer hides it', async () => {
+    const w = await built({ healthy: (u) => !u.includes('jakarta') && !u.includes('us-east') });
+    expect((await w.deploy(full)).o).toMatchObject({ error: { code: 'DEPLOYMENT_FAILED' }, deployment: null });
+  });
+  it('goes back with both copies and keeps the address', async () => {
+    const w = await built(); await w.deploy(full); await w.deploy(full); const [now, first] = w.latest();
+    expect(await w.engine.rollback(owner, first!.id)).toMatchObject({ url: now!.url });
+    expect(w.cloud.calls.filter((c) => c === 'app.rollback')).toHaveLength(2);
+  });
+  it('can grow level by level with the same database, but not go back to one copy', async () => {
+    const w = await built(); await w.deploy(); const { p } = await w.deploy(full);
+    expect(p.body.steps.slice(0, 3).map((s) => [s.id, s.action])).toEqual([['database', 'reuse'], ['storage', 'reuse'], ['vault', 'create']]);
+    expect(p.body.risks.join()).toContain('new address');
+    await expect(w.engine.rollback(owner, w.latest()[1]!.id)).rejects.toThrow(/Deploy the earlier files again/);
+    const less = w.ready(); expect(less.body.risks.join()).toMatch(/Skyrig deletes nothing.*second copy/);
+  });
+  it('puts a backup back only through a plan that the owner approves, and saves the data of now first', async () => {
+    const w = await built(); await w.deploy(full); const b = (await w.engine.backups(w.projectId, 'production'))!;
+    expect(b).toMatchObject({ every: 'day', late: false }); const ask = { projectId: w.projectId, environment: 'production', backup: b.backups[0]!.name };
+    await expect(w.engine.planRestore(agent, { ...ask, backup: 'db/daily/../x' })).rejects.toThrow(/no such backup/);
+    const p = await w.engine.planRestore(agent, ask); expect(p.body.steps.map((s) => s.id)).toEqual(['restore']); expect(p.body.risks.join()).toContain('goes away');
+    expect(() => w.engine.apply(agent, p.id, 'key-restore1')).toThrow(/approve this plan first/); expect(w.cloud.calls).not.toContain('job.restore');
+    w.engine.approve(owner, p.id, p.hash); const id = w.engine.apply(agent, p.id, 'key-restore1'); await w.engine.idle();
+    expect(w.engine.operation(id).state).toBe('SUCCEEDED'); expect(w.cloud.calls.filter((c) => c === 'job.restore')).toHaveLength(1);
+    expect(w.latest()).toHaveLength(1); expect((await w.engine.backups(w.projectId, 'production'))!.backups).toHaveLength(2);
+    expect((await w.deploy(full)).o.state).toBe('SUCCEEDED');
+  });
+  it('says when the latest backup is overdue', async () => {
+    let skip = 0; const w = await built({ now: () => new Date(Date.now() + skip) }); await w.deploy(full);
+    skip = 3 * 86400_000; expect((await w.engine.backups(w.projectId, 'production'))!.late).toBe(true);
+  });
+});
+
+describe('a static site', () => {
+  it('goes online from its finished folder, without settings or secrets', async () => {
+    const w = await world(); const site = join(dir, 'site'); mkdirSync(join(site, 'dist'), { recursive: true }); writeFileSync(join(site, 'package.json'), '{}'); writeFileSync(join(site, 'dist', 'index.html'), '<h1>Hi</h1>');
+    await w.engine.setSettings(owner, w.projectId, 'production', { APP_KEY: 'a-secret-of-the-app' });
+    const b = w.engine.saveBlueprint(owner, 'x', { ...stack(), spec: { policies: {}, region: {}, compute: { runtime: 'static', preferredProviders: ['mock'] } } });
+    const plan = (source: { directory: string } | { image: string }) => w.engine.plan(agent, { projectId: w.projectId, blueprintId: b.id, environment: 'production', source });
+    expect(() => plan({ image: 'x' })).toThrow(/needs a folder/);
+    const p = plan({ directory: site }); expect(p.body.app).toMatchObject({ files: 1, directory: join(site, 'dist') });
+    w.engine.approve(owner, p.id, p.hash); const id = w.engine.apply(agent, p.id, 'key-00000001'); await w.engine.idle();
+    expect(w.engine.operation(id).state).toBe('SUCCEEDED'); expect(w.cloud.seenEnv).toEqual([{}]);
   });
 });

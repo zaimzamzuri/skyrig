@@ -61,14 +61,15 @@ export function tidb(o: Pick<HttpOptions, 'fetch' | 'sleep'> & { clustersUrl?: s
     };
   };
   return {
-    id: 'tidb-cloud', name: 'TiDB Cloud', isMock: false, capabilities: [capability], keyHelp: { url: 'https://docs.pingcap.com/api/tidb-cloud-api-overview/', text: 'Make an API key and enter both halves with a colon between them, like public:private. No card is needed.' },
+    id: 'tidb-cloud', name: 'TiDB Cloud', isMock: false, capabilities: [capability], keyHelp: { url: 'https://docs.pingcap.com/api/tidb-cloud-api-overview/', text: 'Make an API key and enter both halves with a colon between them, like public:private. No card is needed.',
+      steps: ['Sign up at TiDB Cloud. The Starter plan is free.', 'Open Organization Settings, then API Keys.', 'Create a key with the role Organization Owner.', 'Copy the public and the private half, and enter them here with a colon between them.'] },
     async authenticate({ secret, signal }) {
       await list(secret, signal);
       // The API has no "who am I", so the public half of the key names the account.
       const name = secret.slice(0, secret.indexOf(':'));
       return [{ externalId: name, label: `TiDB Cloud (${name})`, billing: 'inactive' }];
     },
-    inventory: async (c) => (await list(c.secret, c.signal)).map(found),
+    inventory: async (c) => ({ found: (await list(c.secret, c.signal)).map(found), unseen: [] }),
     /** The API does not tell how much is used. That is said openly instead of showing a zero. */
     quotas: async (c) => (await list(c.secret, c.signal)).map((x) => ({
       providerAccountId: c.accountId, serviceId: capability.service, resourceId: x.clusterId, metric: 'request-units', unit: 'RU', scope: 'database' as const, limit: 50_000_000, observedUsage: null, estimatedUsage: null,
