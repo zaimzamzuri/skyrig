@@ -1,3 +1,4 @@
+import { parseEnv } from 'node:util';
 import { parse } from 'yaml';
 import { z } from 'zod';
 import { SkyrigError } from '@skyrig/contracts';
@@ -75,6 +76,12 @@ export function routes({ engine, store, auth, adapters, version, mcp }: Services
     route({
       method: 'GET', path: '/projects/:id/resources', role: 'reader', summary: 'What a project has in the cloud',
       run: (c) => { mine(c.who, c.params['id']); return db.prepare('SELECT id, kind, name, region, native_id nativeId, seen_at seenAt, missing_since missingSince FROM provider_resources WHERE project_id = ? ORDER BY kind, name').all(c.params['id']!); },
+    }),
+    route({ method: 'GET', path: '/projects/:id/settings', role: 'reader', summary: "Names of the app's own settings; values are never shown", run: (c) => { mine(c.who, c.params['id']); return engine.settings(c.params['id']!, c.query['environment'] ?? 'production'); } }),
+    route({
+      method: 'POST', path: '/projects/:id/settings', role: 'owner', summary: "Add, replace or remove the app's own settings; text is written like a .env file",
+      body: z.strictObject({ environment: z.string().default('production'), text: z.string().max(200_000).default(''), remove: z.array(z.string().max(100)).max(100).default([]) }),
+      run: (c) => engine.setSettings(c.who, c.params['id']!, c.body.environment, { ...parseEnv(c.body.text), ...Object.fromEntries(c.body.remove.map((n) => [n, null])) } as Record<string, string | null>, c.requestId),
     }),
     route({
       method: 'POST', path: '/plans', role: 'agent', summary: 'Work out what a deployment would do; creates nothing',

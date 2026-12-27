@@ -110,6 +110,38 @@ describe('the stop switch and the favourite stack', () => {
   });
 });
 
+describe('settings of the app', () => {
+  const APP = 'base64:a-secret-of-the-app';
+  it('reach the app, never win over what Skyrig made, and stay out of the database', async () => {
+    const w = await world();
+    const r = await w.engine.setSettings(owner, w.projectId, 'production', { APP_KEY: APP, DB_HOST: '127.0.0.1', PORT: '80' });
+    expect(r).toEqual({ version: 1, names: ['APP_KEY', 'DB_HOST'], skipped: ['PORT'] });
+    const p = w.ready(); expect(p.body.settings.names).toEqual(['APP_KEY', 'DB_HOST']);
+    w.engine.approve(owner, p.id, p.hash); w.engine.apply(agent, p.id, 'key-00000001'); await w.engine.idle();
+    expect(w.cloud.seenEnv[0]).toMatchObject({ APP_KEY: APP, DB_HOST: expect.stringContaining('.mock.invalid') });
+    expect(w.cloud.seenEnv[0]).not.toHaveProperty('PORT');
+    const dump = (w.store.db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]).map((t) => JSON.stringify(w.store.db.prepare(`SELECT * FROM ${t.name}`).all())).join();
+    expect(dump).toContain('APP_KEY'); expect(dump).not.toContain(APP);
+    w.cloud.logLine = `key is ${APP}`; const { id } = w.store.db.prepare('SELECT id FROM deployments').get() as { id: string };
+    expect((await w.engine.logs(id))[0]!.text).toBe('key is [hidden]');
+  });
+  it('make an earlier plan and its approval worthless', async () => {
+    const w = await world(); const p = w.ready(); w.engine.approve(owner, p.id, p.hash);
+    await w.engine.setSettings(owner, w.projectId, 'production', { APP_KEY: APP });
+    expect(() => w.engine.apply(agent, p.id, 'key-00000001')).toThrow(/settings of the app were changed/);
+  });
+  it('belong to the owner and to one environment, and leave nothing behind in the key store', async () => {
+    const w = await world(); const before = w.keys.size;
+    await expect(w.engine.setSettings(agent, w.projectId, 'production', { A: 'b' })).rejects.toThrow(/Only the owner/);
+    await expect(w.engine.setSettings(owner, w.projectId, 'production', { 'A B': 'c' })).rejects.toThrow(/not allowed/);
+    await w.engine.setSettings(owner, w.projectId, 'production', { A: 'one' }); const one = w.keys.size;
+    await w.engine.setSettings(owner, w.projectId, 'production', { B: 'two', A: null });
+    expect(w.keys.size).toBe(one); expect(one).toBeGreaterThan(before);
+    expect(w.engine.settings(w.projectId, 'production')).toEqual({ version: 2, names: ['B'] });
+    expect(w.engine.settings(w.projectId, 'preview')).toEqual({ version: 0, names: [] });
+  });
+});
+
 describe('afterwards', () => {
   const twice = async (healthy: () => boolean = () => true) => {
     const w = await world({ healthy });

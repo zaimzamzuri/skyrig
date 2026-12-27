@@ -14,7 +14,7 @@ const run: Capability = {
 const APIS = ['run', 'cloudbuild', 'artifactregistry', 'secretmanager', 'storage', 'logging'].map((n) => `${n}.googleapis.com`);
 const REPO = 'skyrig';
 /** Only these become secrets; six active secret versions are free, so host names and the like stay ordinary settings. */
-const SECRET = /(PASSWORD|SECRET|TOKEN|DATABASE_URL|PRIVATE)/;
+const SECRET = /(PASSWORD|SECRET|TOKEN|DATABASE_URL|PRIVATE|KEY$)/;
 
 interface Key { project_id: string; client_email: string; private_key: string; private_key_id?: string }
 interface Operation { name: string; done?: boolean; error?: { code?: number }; response?: Record<string, unknown> }

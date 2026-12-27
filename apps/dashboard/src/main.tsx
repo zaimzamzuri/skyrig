@@ -60,6 +60,13 @@ function AppRig({ app, name, providers }: { app: Deployment; name: string; provi
   </Rig>;
 }
 
+function AppSettings({ projectId, environment }: { projectId: string; environment: string }) {
+  const path = `/projects/${projectId}/settings`; const now = useApi<{ names: string[] }>(`${path}?environment=${encodeURIComponent(environment)}`); const [text, setText] = useState(''); const [skipped, setSkipped] = useState<string[]>([]); const { busy, error, act } = useAct();
+  const send = (body: object) => act(async () => { setSkipped((await api<{ skipped: string[] }>(path, { environment, ...body })).skipped); setText(''); now.reload(); });
+  return <section className="panel"><h2>Settings of the app</h2><p className="soft">For what the app needs itself, like APP_KEY. The address and password of the database and storage are added by Skyrig. Values cannot be read back, and changes count from the next deployment.</p>
+    {now.data && now.data.names.length > 0 && <ul className="list">{now.data.names.map((n) => <li key={n}><code className="wrap">{n}</code><button disabled={busy} onClick={() => { if (confirm(`Remove ${n}?`)) void send({ remove: [n] }); }}>Remove</button></li>)}</ul>}
+    <form className="form" onSubmit={(e) => { e.preventDefault(); void send({ text }); }}><label>Add or replace<textarea style={{ minHeight: 100 }} value={text} onChange={(e) => setText(e.target.value)} placeholder="APP_KEY=…" spellCheck={false} autoComplete="off" required /><small>One in each line, like in a .env file.</small></label><Problem of={error ?? now.error} />{skipped.length > 0 && <div className="note">Left out, because the server sets them itself: {skipped.join(', ')}</div>}<div><button disabled={busy}>Save the settings</button></div></form></section>;
+}
 function AppPage({ id }: { id: string }) {
   const apps = useApi<Deployment[]>('/deployments'); const logs = useApi<{ at: string; text: string }[]>(`/deployments/${id}/logs`); const { busy, error, act } = useAct();
   const app = apps.data?.find((a) => a.id === id);
@@ -67,6 +74,7 @@ function AppPage({ id }: { id: string }) {
   const all = apps.data!.filter((a) => a.projectId === app.projectId && a.environment === app.environment);
   return <><Head title="Versions and logs" text={`${app.environment}: ${app.url}`} /><Problem of={error} />
     <section className="panel"><h2>Versions</h2><p className="soft">Going back changes the app only. The database stays as it is now.</p><ul className="list">{all.map((a, i) => <li key={a.id}><span className="wrap">{when(a.createdAt)} <span className="soft">{a.revision}</span></span>{i === 0 ? <span className={`tag ${a.health === 'healthy' ? 'good' : 'bad'}`}>{a.health === 'healthy' ? 'Online now' : 'Online, with problems'}</span> : a.revision !== all[0]!.revision && <button disabled={busy} onClick={() => { if (confirm('Send visitors back to this version?')) void act(async () => { try { await api(`/deployments/${a.id}/rollback`, {}); } finally { apps.reload(); } }); }}>Go back to this one</button>}</li>)}</ul></section>
+    <AppSettings projectId={app.projectId} environment={app.environment} />
     <section className="panel"><div className="row between"><h2>Latest lines</h2><button onClick={logs.reload}>Look again</button></div><Problem of={logs.error} />{logs.data && <pre>{logs.data.map((l) => `${l.at}  ${l.text}`).join('\n') || 'The app wrote nothing yet.'}</pre>}</section></>;
 }
 
@@ -123,13 +131,14 @@ function Stacks() {
 
 function Deploy() {
   const stacks = useApi<Stack[]>('/blueprints'); const projects = useApi<Project[]>('/projects'); const { busy, error, act } = useAct();
-  const [f, set] = useState({ name: '', stack: '', from: 'directory', place: '', environment: 'production' });
+  const [f, set] = useState({ name: '', stack: '', from: 'directory', place: '', environment: 'production', settings: '' });
   const on = (k: keyof typeof f) => (e: { target: { value: string } }) => set({ ...f, [k]: e.target.value });
   if (!stacks.data || !projects.data) return <Problem of={stacks.error ?? projects.error} />;
   if (stacks.data.length === 0) return <><Head title="Deploy an app" text="Choose a stack first. It says what the app needs." /><div className="row"><a className="button go" href="#/setup">Answer six questions</a><a className="button" href="#/stacks">See ready-made ones</a></div></>;
   const submit = (e: FormEvent) => { e.preventDefault(); void act(async () => {
     const projectId = projects.data!.find((p) => p.name === f.name)?.id ?? (await api<{ id: string }>('/projects', { name: f.name })).id;
     projects.reload();
+    if (f.settings.trim()) { await api(`/projects/${projectId}/settings`, { environment: f.environment, text: f.settings }); set((x) => ({ ...x, settings: '' })); }
     const plan = await api<Plan>('/plans', { projectId, blueprintId: f.stack || (stacks.data!.find((s) => s.isDefault) ?? stacks.data![0])!.id, environment: f.environment, source: { [f.from]: f.place.trim() } });
     go(`/plans/${plan.id}`);
   }); };
@@ -139,6 +148,7 @@ function Deploy() {
     <label>The app is<select value={f.from} onChange={on('from')}><option value="directory">a folder on this computer</option><option value="image">a ready container image</option></select></label>
     <label>{f.from === 'directory' ? 'Full path of the folder' : 'Image'}<input value={f.place} onChange={on('place')} placeholder={f.from === 'directory' ? 'C:\\projects\\my-shop' : 'registry.example/my-shop:1.0'} required />{f.from === 'directory' && <small>Files with secrets, like .env, are never uploaded.</small>}</label>
     <label>Environment<input value={f.environment} onChange={on('environment')} required pattern="[a-z][a-z0-9\-]{0,11}" /></label>
+    <details><summary>Settings of the app</summary><label style={{ marginTop: 10 }}>One in each line, like in a .env file<textarea style={{ minHeight: 120 }} value={f.settings} onChange={on('settings')} placeholder="APP_KEY=…" spellCheck={false} autoComplete="off" /><small>They go into the key store of this computer. Skyrig adds the database and storage by itself.</small></label></details>
     <Problem of={error} /><div><button className="go" disabled={busy}>{busy ? 'Working out the plan…' : 'Show the plan'}</button></div></form></>;
 }
 function Why({ c, name }: { c: Choice; name: string }) { return <details><summary>Why {name}?</summary><ul className="soft">{c.reasons.map((r) => <li key={r}>{r}</li>)}{c.rejected.map((r) => <li key={r.provider + r.reason}>Not {r.provider}: {r.reason}</li>)}</ul></details>; }
@@ -151,6 +161,7 @@ function PlanPage({ id }: { id: string }) {
     {p.body.usesMock && <div className="note">This plan uses the stand-in cloud. Nothing real will be created.</div>}
     <section className="panel"><h2>What will happen</h2><ol className="steps">{p.body.steps.map((s, i) => <li key={s.id}><span className="n">{i + 1}</span><div>{s.title}{p.body.choices[s.id] && <Why c={p.body.choices[s.id]!} name={nameOf(s.provider)} />}</div><span className="tag">{s.action === 'reuse' ? 'exists' : s.action === 'deploy' ? 'app' : 'new'}</span></li>)}</ol>
       <p className="soft wrap">App: {p.body.source.directory ?? p.body.source.image}{p.body.app && `, ${p.body.app.files} files, ${(p.body.app.bytes / 1048576).toFixed(1)} MB`}</p>
+      {p.body.settings.names.length > 0 && <p className="soft wrap">Settings: {p.body.settings.names.join(', ')}</p>}
       {p.body.app && p.body.app.leftOut.length > 0 && <p className="soft wrap">Stays on this computer: {p.body.app.leftOut.join(', ')}</p>}</section>
     <section className="panel"><div className="row"><h2>Cost</h2>{p.body.costUSD === 0 ? <span className="tag good">Cannot bill</span> : <span className="tag warn">Can bill above the free amount</span>}</div><p>{p.body.costNote}</p>{p.body.risks.length > 0 && <ul className="note">{p.body.risks.map((r) => <li key={r}>{r}</li>)}</ul>}</section>
     <section className="panel"><h2>You approve</h2><ul>{p.body.needsApproval.map((n) => <li key={n}>{n}</li>)}</ul><Problem of={failed} />

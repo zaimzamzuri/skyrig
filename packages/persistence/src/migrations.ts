@@ -64,4 +64,10 @@ CREATE TABLE audit_events (
 CREATE TRIGGER audit_fixed BEFORE UPDATE ON audit_events BEGIN SELECT RAISE(ABORT, 'the audit log never changes'); END;
 CREATE TRIGGER audit_kept BEFORE DELETE ON audit_events BEGIN SELECT RAISE(ABORT, 'the audit log never changes'); END;
 CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL CHECK (json_valid(value))) STRICT;
+`, `
+-- Names only. The values are in the key store of the system.
+CREATE TABLE app_settings (
+  project_id TEXT NOT NULL REFERENCES projects(id), environment TEXT NOT NULL, version INTEGER NOT NULL,
+  names TEXT NOT NULL CHECK (json_valid(names)), credential_ref TEXT NOT NULL, updated_at TEXT NOT NULL,
+  PRIMARY KEY (project_id, environment)) STRICT;
 `];

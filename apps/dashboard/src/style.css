@@ -22,6 +22,7 @@ button, .button { font: inherit; font-weight: 600; border: 1px solid var(--rope)
 button:hover, .button:hover { border-color: var(--ink); } button:disabled { cursor: default; opacity: .55; }
 .go { background: var(--load); border-color: var(--load); color: var(--on-load); } .quiet { border-color: transparent; background: none; color: var(--soft); }
 input, select, textarea { font: inherit; width: 100%; background: var(--panel); color: var(--ink); border: 1px solid var(--rope); border-radius: 6px; padding: 8px 10px; min-height: 40px; } textarea { font-family: "DM Mono", ui-monospace, monospace; font-size: 13px; min-height: 280px; resize: vertical; }
+::placeholder { color: var(--soft); opacity: 1; }
 label { display: grid; gap: 5px; font-weight: 600; } label small, .soft { color: var(--soft); font-weight: 400; font-size: 14px; }
 .shell { display: grid; grid-template-columns: 208px minmax(0, 1fr); min-height: 100vh; }
 .side { padding: 20px 12px; border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 2px; position: sticky; top: 0; height: 100vh; overflow: auto; }

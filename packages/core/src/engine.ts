@@ -17,6 +17,8 @@ export interface Step {
 export interface PlanBody {
   projectId: string; projectName: string; environment: string; source: Source; app: Inspection | null; steps: Step[];
   choices: Record<string, Choice>; costUSD: number | null; costNote: string; risks: string[]; needsApproval: string[]; usesMock: boolean;
+  /** The names of the app's own settings, and which version of them was looked at. Never a value. */
+  settings: { version: number; names: string[] };
 }
 export interface Plan { id: string; hash: string; body: PlanBody; expiresAt: string }
 export interface EngineOptions {
@@ -154,6 +156,45 @@ export class Engine {
   }
 
   /** Only looks and thinks: nothing is created here. */
+  settings(projectId: string, environment: string): { version: number; names: string[] } {
+    const r = this.#db.prepare('SELECT version, names FROM app_settings WHERE project_id = ? AND environment = ?').get(projectId, environment) as { version: number; names: string } | undefined;
+    return r ? { version: r.version, names: JSON.parse(r.names) as string[] } : { version: 0, names: [] };
+  }
+  /** Settings of the app itself, like APP_KEY. null takes one away. The values go into the key store and can be replaced but not read back. */
+  async setSettings(actor: Actor, projectId: string, environment: string, values: Record<string, string | null>, requestId = 'local'): Promise<{ version: number; names: string[]; skipped: string[] }> {
+    owner(actor);
+    if (!this.#db.prepare('SELECT 1 FROM projects WHERE id = ?').get(projectId)) throw new SkyrigError('RESOURCE_NOT_FOUND', 'There is no such project.');
+    if (!ENVIRONMENT.test(environment)) throw new SkyrigError('VALIDATION_FAILED', 'The environment needs a short name, like production.');
+    const old = this.#db.prepare('SELECT version, credential_ref ref FROM app_settings WHERE project_id = ? AND environment = ?').get(projectId, environment) as { version: number; ref: string } | undefined;
+    const all = new Map(Object.entries(old ? JSON.parse(await this.#o.vault.get(old.ref)) as Record<string, string> : {}));
+    const skipped: string[] = [];
+    for (const [name, value] of Object.entries(values)) {
+      if (!/^[A-Za-z_][A-Za-z0-9_]{0,99}$/.test(name)) throw new SkyrigError('VALIDATION_FAILED', 'A setting has a name that is not allowed. Use letters, digits and underscores.');
+      if (value === null) all.delete(name);
+      else if (RESERVED.test(name)) skipped.push(name);
+      else if (value.length > 8000) throw new SkyrigError('VALIDATION_FAILED', `The value of ${name} is too long.`);
+      else all.set(name, value);
+    }
+    if (all.size > 100) throw new SkyrigError('VALIDATION_FAILED', 'An app can have at most 100 settings.');
+    for (const v of all.values()) this.#o.redactor.learn(v);
+    const names = [...all.keys()].sort();
+    const ref = newRef('app');
+    await this.#o.vault.put(ref, JSON.stringify(Object.fromEntries(all)));
+    const { changes } = this.#db.prepare(`INSERT INTO app_settings VALUES (?,?,?,?,?,?) ON CONFLICT (project_id, environment) DO UPDATE SET version = excluded.version, names = excluded.names,
+      credential_ref = excluded.credential_ref, updated_at = excluded.updated_at WHERE app_settings.version = excluded.version - 1`)
+      .run(projectId, environment, (old?.version ?? 0) + 1, JSON.stringify(names), ref, this.#now().toISOString());
+    if (Number(changes) !== 1) { await this.#o.vault.delete(ref); throw new SkyrigError('RESOURCE_CONFLICT', 'The settings were changed at the same moment. Please try again.', { retryable: true }); }
+    if (old) await this.#o.vault.delete(old.ref);
+    this.audit(actor, 'settings.change', 'ok', requestId, { environment, changed: Object.keys(values).filter((n) => !skipped.includes(n)) }, projectId);
+    return { ...this.settings(projectId, environment), skipped };
+  }
+  async #ownSettings(plan: PlanBody): Promise<Record<string, string>> {
+    const r = this.#db.prepare('SELECT version, credential_ref ref FROM app_settings WHERE project_id = ? AND environment = ?').get(plan.projectId, plan.environment) as { version: number; ref: string } | undefined;
+    if ((r?.version ?? 0) !== plan.settings.version) throw new SkyrigError('RESOURCE_CONFLICT', CHANGED);
+    const values = r ? JSON.parse(await this.#o.vault.get(r.ref)) as Record<string, string> : {};
+    for (const v of Object.values(values)) this.#o.redactor.learn(v);
+    return values;
+  }
   plan(actor: Actor, input: { projectId: string; blueprintId?: string | undefined; environment: string; source: Source }): Plan {
     writer(actor);
     const project = this.#db.prepare('SELECT id, name FROM projects WHERE id = ?').get(input.projectId) as { id: string; name: string } | undefined;
@@ -162,7 +203,7 @@ export class Engine {
     const row = this.#db.prepare('SELECT v.version, v.normalized FROM blueprints b JOIN blueprint_versions v ON v.blueprint_id = b.id AND v.version = b.current_version WHERE b.id = ?')
       .get(blueprintId) as { version: number; normalized: string } | undefined;
     if (!project || !row) throw new SkyrigError('RESOURCE_NOT_FOUND', project ? 'There is no such stack.' : 'There is no such project.');
-    if (!/^[a-z][a-z0-9-]{0,11}$/.test(input.environment)) throw new SkyrigError('VALIDATION_FAILED', 'The environment needs a short name, like production.');
+    if (!ENVIRONMENT.test(input.environment)) throw new SkyrigError('VALIDATION_FAILED', 'The environment needs a short name, like production.');
     const spec = StackBlueprint.parse(JSON.parse(row.normalized)).spec;
     const app = 'directory' in input.source ? inspect(input.source.directory) : null;
     if (app && !app.hasDockerfile && spec.compute.runtime !== 'docker' && app.runtime !== spec.compute.runtime) {
@@ -198,7 +239,7 @@ export class Engine {
       projectId: project.id, projectName: project.name, environment: input.environment, source: app ? { directory: app.directory } : input.source, app, steps, choices,
       costUSD: canBill ? null : 0,
       costNote: canBill ? 'Free only while use stays inside the free amounts. The provider can bill anything above.' : 'Every service here stops at its free limit.',
-      risks, needsApproval: [...steps.filter((x) => x.action === 'create').map((x) => x.title), 'Open the app to the internet'], usesMock: steps.some((x) => x.isMock),
+      risks, needsApproval: [...steps.filter((x) => x.action === 'create').map((x) => x.title), 'Open the app to the internet'], usesMock: steps.some((x) => x.isMock), settings: this.settings(project.id, input.environment),
     };
     const plan: Plan = { id: randomUUID(), hash: hashOf(body), body, expiresAt: new Date(now.getTime() + 24 * 3600_000).toISOString() };
     this.#db.prepare('INSERT INTO plans VALUES (?,?,?,?,?,?,?,?)').run(plan.id, project.id, blueprintId, row.version, plan.hash, JSON.stringify(body), now.toISOString(), plan.expiresAt);
@@ -370,7 +411,8 @@ export class Engine {
     const a = this.#adapter(step.provider);
     const ctx = await this.#context(step.accountId, signal);
     if (step.id === 'compute') {
-      const secretEnv: Record<string, string> = {};
+      // What Skyrig made comes last, so a pasted DB_HOST of the own computer never wins over the real one.
+      const secretEnv: Record<string, string> = await this.#ownSettings(plan);
       for (const r of results.values()) if (r.credentialRef) Object.assign(secretEnv, JSON.parse(await this.#o.vault.get(r.credentialRef)));
       const { app, source: from } = plan;
       if (!('image' in from) && !app) throw new SkyrigError('INVALID_CONFIGURATION', 'This plan has no app in it.');
@@ -427,7 +469,12 @@ export class Engine {
   }
   #fresh(p: Plan): void {
     if (Date.parse(p.expiresAt) <= this.#now().getTime()) throw new SkyrigError('RESOURCE_CONFLICT', 'This plan is too old. Please make a new one.');
+    if (this.settings(p.body.projectId, p.body.environment).version !== p.body.settings.version) throw new SkyrigError('RESOURCE_CONFLICT', CHANGED);
   }
 }
+const ENVIRONMENT = /^[a-z][a-z0-9-]{0,11}$/;
+/** The host sets these itself, and APP_ENV is the environment of the plan. */
+const RESERVED = /^(PORT|APP_ENV|K_SERVICE|K_REVISION|K_CONFIGURATION|CLOUD_RUN_.*|X_GOOGLE_.*)$/;
+const CHANGED = 'The settings of the app were changed after this plan was made. Please make a new one.';
 const owner = (a: Actor) => { if (a.role !== 'owner') throw new SkyrigError('PERMISSION_DENIED', 'Only the owner may do this.'); };
 const writer = (a: Actor) => { if (a.role === 'reader') throw new SkyrigError('PERMISSION_DENIED', 'This key may only read.'); };

@@ -1,0 +1,35 @@
+name: Release
+
+# A tag such as v0.1.0 runs all checks on three systems, packs once and publishes that.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    needs: checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: The tag, the program and the changelog say the same version
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          [ "$(node -p "require('./package.json').version")" = "$v" ]
+          awk -v v="$v" 'index($0, "## " v " ") == 1 { on = 1; next } /^## / { on = 0 } on' CHANGELOG.md > notes.md
+          [ -s notes.md ]
+      - run: npm ci --no-audit --no-fund && npm run build && npm run pack
+      - run: gh release create "$GITHUB_REF_NAME" dist/skyrig.tgz dist/skyrig.tgz.sha256 --title "Skyrig ${GITHUB_REF_NAME#v}" --notes-file notes.md --verify-tag
+        env:
+          GH_TOKEN: ${{ github.token }}

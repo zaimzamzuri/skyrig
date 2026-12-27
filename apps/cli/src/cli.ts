@@ -98,10 +98,10 @@ export async function runCli(argv: readonly string[], p: CliParts): Promise<numb
   program.command('plan <project>').description('Show what a deployment would do; creates nothing').option('--stack <name>', 'saved stack; without it your favourite one').option('--image <image>', 'ready container image')
     .option('--dir <folder>', 'folder of the app', '.').option('--env <name>', 'environment', 'production').action(async (project: string, o: { stack?: string; image?: string; dir: string; env: string }) => {
       const c = await client();
-      const plan = await c.post<{ id: string; body: { steps: { title: string }[]; costNote: string; risks: string[]; usesMock: boolean } }>('/plans', {
+      const plan = await c.post<{ id: string; body: { steps: { title: string }[]; costNote: string; risks: string[]; usesMock: boolean; settings: { names: string[] } } }>('/plans', {
         projectId: await byName(c, '/projects', project, 'project'), ...(o.stack ? { blueprintId: await byName(c, '/blueprints', o.stack, 'stack') } : {}), environment: o.env, source: o.image ? { image: o.image } : { directory: resolve(o.dir) },
       });
-      show(plan, () => [...(plan.body.usesMock ? ['This plan uses the stand-in cloud. Nothing real will be created.'] : []), ...plan.body.steps.map((s, i) => `${i + 1}. ${s.title}`), `Cost: ${plan.body.costNote}`, ...plan.body.risks.map((r) => `Mind: ${r}`),
+      show(plan, () => [...(plan.body.usesMock ? ['This plan uses the stand-in cloud. Nothing real will be created.'] : []), ...plan.body.steps.map((s, i) => `${i + 1}. ${s.title}`), ...(plan.body.settings.names.length > 0 ? [`Settings of the app: ${plan.body.settings.names.join(', ')}`] : []), `Cost: ${plan.body.costNote}`, ...plan.body.risks.map((r) => `Mind: ${r}`),
         '', `Approve it at ${c.url}/#/plans/${plan.id}`, `Then run: skyrig apply ${plan.id}`].join('\n'));
     });
   program.command('apply <plan>').description('Carry out an approved plan and wait for the result').option('--request <id>', 'use the same id to repeat safely').action(async (id: string, o: { request?: string }) => {
