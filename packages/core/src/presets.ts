@@ -1,0 +1,13 @@
+/** Only stacks that Skyrig can really build today. */
+const stack = (name: string, spec: string) => `apiVersion: skyrig/v1\nkind: StackBlueprint\nmetadata:\n  name: ${name}\n  version: 1\nspec:\n  policies:\n    costMode: free-tier-optimized\n  region:\n    preferred: singapore\n${spec}`;
+const compute = (runtime: string) => `  compute:\n    runtime: ${runtime}\n    preferredProviders: [google-cloud-run]\n    memoryMiB: 512\n    maxInstances: 1\n`;
+const mysql = '  database:\n    engine: mysql\n    preferredProviders: [tidb-cloud]\n';
+const postgres = '  database:\n    engine: postgresql\n    preferredProviders: [neon]\n';
+const files = '  storage:\n    preferredProviders: [cloudflare-r2]\n';
+export const PRESETS: readonly { id: string; title: string; about: string; manifest: string }[] = [
+  { id: 'php-mysql', title: 'PHP with MySQL and files', about: 'For LaunchX, Venturi and Laravel: Cloud Run, TiDB Cloud and Cloudflare R2.', manifest: stack('php-mysql', compute('php') + mysql + files) },
+  { id: 'php-postgres', title: 'PHP with PostgreSQL', about: 'Cloud Run and Neon.', manifest: stack('php-postgres', compute('php') + postgres) },
+  { id: 'node-postgres', title: 'Node.js with PostgreSQL', about: 'Cloud Run and Neon.', manifest: stack('node-postgres', compute('node') + postgres) },
+  { id: 'python-postgres', title: 'Python with PostgreSQL', about: 'Cloud Run and Neon.', manifest: stack('python-postgres', compute('python') + postgres) },
+  { id: 'docker', title: 'Any container', about: 'Your Dockerfile or a ready image on Cloud Run.', manifest: stack('any-container', compute('docker')) },
+];

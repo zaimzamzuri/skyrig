@@ -61,7 +61,7 @@ export function tidb(o: Pick<HttpOptions, 'fetch' | 'sleep'> & { clustersUrl?: s
     };
   };
   return {
-    id: 'tidb-cloud', name: 'TiDB Cloud', isMock: false, capabilities: [capability],
+    id: 'tidb-cloud', name: 'TiDB Cloud', isMock: false, capabilities: [capability], keyHelp: { url: 'https://docs.pingcap.com/api/tidb-cloud-api-overview/', text: 'Make an API key and enter both halves with a colon between them, like public:private. No card is needed.' },
     async authenticate({ secret, signal }) {
       await list(secret, signal);
       // The API has no "who am I", so the public half of the key names the account.

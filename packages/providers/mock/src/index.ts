@@ -16,6 +16,10 @@ export class MockCloud {
   /** Runs after the thing exists but before the answer arrives. */
   after: (call: string) => void | Promise<void> = () => undefined;
 
+  /** Set for people who try Skyrig out; tests bring their own answer. */
+  alwaysHealthy = false;
+  logLine = 'A line from the stand-in.';
+
   adapter(capabilities: Capability[] = [
     cap('mock-sql', 'database', { engines: ['mysql', 'postgresql'] }), cap('mock-files', 'storage'), cap('mock-run', 'compute', { runtimes: ['php', 'node', 'docker'] }),
   ]): ProviderAdapter {
@@ -46,9 +50,9 @@ export class MockCloud {
       return { resource, url: `https://${name}.mock.invalid`, revision: `${name}-${++revision}` };
     };
     return {
-      id: 'mock', name: 'Stand-in cloud (not real)', isMock: true, capabilities,
+      id: 'mock', name: 'Stand-in cloud (not real)', isMock: true, capabilities, keyHelp: { url: 'about:blank', text: 'For trying Skyrig out: the key is try-skyrig. Nothing here is real.' },
       authenticate: ({ secret }) => act('authenticate', () => {
-        if (secret !== 'mock-key-for-tests') throw new SkyrigError('CREDENTIAL_EXPIRED', 'The stand-in did not accept the key.', { provider: 'mock' });
+        if (secret !== 'mock-key-for-tests' && secret !== 'try-skyrig') throw new SkyrigError('CREDENTIAL_EXPIRED', 'The stand-in did not accept the key.', { provider: 'mock' });
         return [{ externalId: 'mock-1', label: 'Stand-in account', billing: 'inactive' as const }];
       }),
       inventory: () => act('inventory', () => [...this.things.values()]),
@@ -58,7 +62,8 @@ export class MockCloud {
       compute: {
         deploy: (_c, s) => act('app.deploy', () => { this.seenEnv.push({ ...s.env, ...s.secretEnv }); return placed(s.name, s.region); }),
         rollback: (_c, id, rev) => act('app.rollback', () => ({ ...placed(id.split('/')[1]!, 'singapore'), revision: rev })),
-        logs: () => act('app.logs', () => [{ at: new Date(0).toISOString(), text: 'A line from the stand-in.' }]),
+        ...(this.alwaysHealthy ? { standInProbe: async () => ({ ok: true, note: 'stand-in' }) } : {}),
+        logs: () => act('app.logs', () => [{ at: new Date(0).toISOString(), text: this.logLine }]),
         destroy: (_c, id) => act('app.destroy', () => { this.things.delete(id); }),
       },
     };

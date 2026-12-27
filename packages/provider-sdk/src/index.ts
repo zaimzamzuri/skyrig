@@ -27,7 +27,7 @@ export interface Created { resource: FoundResource; secrets: Record<string, stri
 export interface DatabaseSpec { name: string; engine: DatabaseEngine; region: string }
 export interface BucketSpec { name: string; region: string }
 export interface ComputeSpec {
-  name: string; region: string; image?: string; source?: { directory: string };
+  name: string; region: string; image?: string; source?: { digest: string; hasDockerfile: boolean; pack: () => Promise<Uint8Array> };
   env: Record<string, string>; secretEnv: Record<string, string>;
   memoryMiB: number; maxInstances: number; scaleToZero: boolean;
 }
@@ -47,6 +47,8 @@ export interface StorageService extends Creator<BucketSpec> { credentials(ctx: C
 export interface ComputeService {
   deploy(ctx: Context, spec: ComputeSpec): Promise<Deployed>;
   rollback(ctx: Context, nativeId: string, revision: string): Promise<Deployed>;
+  /** Only for stand-ins, whose addresses lead nowhere. Real apps are always asked over the internet. */
+  standInProbe?(url: string): Promise<{ ok: boolean; note: string }>;
   logs(ctx: Context, nativeId: string, limit: number): Promise<{ at: string; text: string }[]>;
   destroy(ctx: Context, nativeId: string): Promise<void>;
 }
@@ -57,6 +59,8 @@ export interface ProviderAdapter {
   /** Stand-ins say so, and every place that shows them must too. */
   readonly isMock: boolean;
   readonly capabilities: readonly Capability[];
+  /** How a person gets a key, and what the key has to be allowed to do. */
+  readonly keyHelp: { url: string; text: string };
   authenticate(ctx: Omit<Context, 'accountId'>): Promise<Account[]>;
   inventory(ctx: Context): Promise<FoundResource[]>;
   quotas(ctx: Context): Promise<QuotaObservation[]>;

@@ -82,6 +82,31 @@ describe('from plan to app', () => {
   });
 });
 
+describe('afterwards', () => {
+  const twice = async (healthy: () => boolean = () => true) => {
+    const w = await world({ healthy });
+    for (const k of ['key-00000001', 'key-00000002']) { const p = w.ready(); w.engine.approve(owner, p.id, p.hash); w.engine.apply(owner, p.id, k); await w.engine.idle(); }
+    return { ...w, rows: () => w.store.db.prepare('SELECT id, revision, health FROM deployments ORDER BY rowid').all() as { id: string; revision: string; health: string }[] };
+  };
+  it('goes back to an earlier version, only for the owner, and keeps the history', async () => {
+    const w = await twice(); const first = w.rows()[0]!;
+    await expect(w.engine.rollback(agent, first.id)).rejects.toThrow(/Only the owner/);
+    expect((await w.engine.rollback(owner, first.id)).revision).toBe(first.revision);
+    expect(w.rows().map((r) => r.revision)).toEqual([first.revision, w.rows()[1]!.revision, first.revision]);
+    expect(w.cloud.calls.filter((c) => c === 'database.destroy' || c === 'database.create')).toHaveLength(1);
+  });
+  it('says so when the earlier version is not healthy either', async () => {
+    let ok = true; const w = await twice(() => ok); ok = false;
+    await expect(w.engine.rollback(owner, w.rows()[0]!.id)).rejects.toThrow(/does not answer well/);
+    expect(w.rows()[2]!.health).toBe('unhealthy');
+  });
+  it('takes known secrets out of what the app wrote', async () => {
+    const w = await twice(); const secret = w.cloud.seenEnv[0]!['DB_PASSWORD']!;
+    w.cloud.logLine = `could not connect with ${secret}`;
+    expect(await w.engine.logs(w.rows()[0]!.id)).toEqual([{ at: expect.any(String), text: 'could not connect with [hidden]' }]);
+  });
+});
+
 describe('approval', () => {
   it('cannot come from an agent, and nothing runs without it', async () => {
     const w = await world();
@@ -201,9 +226,9 @@ describe('choosing', () => {
     save(w, meter(97));
     expect(why(w.ready)).toContain('nearly used up');
     save(w, meter(10));
-    expect(w.ready().body.risks.join()).not.toContain('database (mock)');
+    expect(w.ready().body.risks.join()).not.toContain('Stand-in cloud (not real), database');
     save(w, meter(10, '2026-01-01T00:00:00Z'));
-    expect(w.ready().body.risks.join()).toContain('database (mock): How much of the free amount is left is not known');
+    expect(w.ready().body.risks.join()).toContain('Stand-in cloud (not real), database: How much of the free amount is left is not known');
   });
   it('keeps strict-zero strict', async () => {
     const billed = mockCapability('mock-run', 'compute', { runtimes: ['php'], classification: 'recurring-free-with-overage', needsBilling: false });

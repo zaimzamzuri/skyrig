@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { inspect, pack, type Inspection } from '@skyrig/artifacts';
 import { SkyrigError, StackBlueprint, isSettled, type OperationState, type QuotaObservation } from '@skyrig/contracts';
 import { newRef, type Vault } from '@skyrig/credential-vault';
 import type { Redactor } from '@skyrig/logging';
@@ -14,7 +15,7 @@ export interface Step {
   accountId: string; provider: string; isMock: boolean; spec: Record<string, unknown>; dependsOn: string[];
 }
 export interface PlanBody {
-  projectId: string; projectName: string; environment: string; source: Source; steps: Step[];
+  projectId: string; projectName: string; environment: string; source: Source; app: Inspection | null; steps: Step[];
   choices: Record<string, Choice>; costUSD: number | null; costNote: string; risks: string[]; needsApproval: string[]; usesMock: boolean;
 }
 export interface Plan { id: string; hash: string; body: PlanBody; expiresAt: string }
@@ -123,7 +124,7 @@ export class Engine {
   }
   createProject(actor: Actor, name: string): string {
     writer(actor);
-    if (!/^[a-z][a-z0-9-]{0,29}$/.test(name)) throw new SkyrigError('VALIDATION_FAILED', 'Use small letters, digits and hyphens, at most 30, starting with a letter.');
+    if (!/^[a-z][a-z0-9-]{0,23}$/.test(name)) throw new SkyrigError('VALIDATION_FAILED', 'Use small letters, digits and hyphens, at most 24, starting with a letter.');
     if (this.#db.prepare('SELECT 1 FROM projects WHERE name = ?').get(name)) throw new SkyrigError('RESOURCE_CONFLICT', 'A project with this name exists already.');
     const id = randomUUID();
     const at = this.#now().toISOString();
@@ -138,8 +139,12 @@ export class Engine {
     const row = this.#db.prepare('SELECT v.version, v.normalized FROM blueprints b JOIN blueprint_versions v ON v.blueprint_id = b.id AND v.version = b.current_version WHERE b.id = ?')
       .get(input.blueprintId) as { version: number; normalized: string } | undefined;
     if (!project || !row) throw new SkyrigError('RESOURCE_NOT_FOUND', project ? 'There is no such stack.' : 'There is no such project.');
-    if (!/^[a-z][a-z0-9-]{0,15}$/.test(input.environment)) throw new SkyrigError('VALIDATION_FAILED', 'The environment needs a short name, like production.');
+    if (!/^[a-z][a-z0-9-]{0,11}$/.test(input.environment)) throw new SkyrigError('VALIDATION_FAILED', 'The environment needs a short name, like production.');
     const spec = StackBlueprint.parse(JSON.parse(row.normalized)).spec;
+    const app = 'directory' in input.source ? inspect(input.source.directory) : null;
+    if (app && !app.hasDockerfile && spec.compute.runtime !== 'docker' && app.runtime !== spec.compute.runtime) {
+      throw new SkyrigError('INVALID_CONFIGURATION', `This folder holds a ${app.runtime} app, but the stack is made for ${spec.compute.runtime}.`);
+    }
     const now = this.#now();
     const candidates = this.#candidates();
     const base = { region: spec.region.preferred, allowOtherRegion: spec.region.allowAlternative };
@@ -160,14 +165,14 @@ export class Engine {
     };
     const pick = (x: { strategy: Need['strategy']; preferredProviders?: string[] | undefined }) => ({ strategy: x.strategy, preferred: x.preferredProviders ?? [] });
     const { database: d, storage: s, compute: k } = spec;
-    if (d) add('database', { kind: 'database', ...pick(d), engine: d.engine }, (c) => ({ name, engine: d.engine, region: c.region }), `${d.engine} database`);
+    if (d) add('database', { kind: 'database', ...pick(d), engine: d.engine }, (c) => ({ name, engine: d.engine, region: c.region }), `${{ mysql: 'MySQL', postgresql: 'PostgreSQL', sqlite: 'SQLite' }[d.engine]} database`);
     if (s) add('storage', { kind: 'storage', ...pick(s) }, (c) => ({ name, region: c.region }), 'storage bucket');
     add('compute', { kind: 'compute', ...pick(k), runtime: k.runtime }, (c) => ({ name, region: c.region, memoryMiB: k.memoryMiB, maxInstances: k.maxInstances, scaleToZero: k.scaleToZero }), 'app');
 
-    const risks = [...new Set(Object.entries(choices).flatMap(([id, c]) => c.risks.map((r) => `${id} (${c.provider}): ${r}`)))];
+    const risks = [...new Set(Object.entries(choices).flatMap(([id, c]) => c.risks.map((r) => `${this.#adapter(c.provider).name}, ${{ database: 'database', storage: 'files', compute: 'app' }[id] ?? id}: ${r}`)))];
     const canBill = Object.values(choices).some((c) => c.canBill);
     const body: PlanBody = {
-      projectId: project.id, projectName: project.name, environment: input.environment, source: input.source, steps, choices,
+      projectId: project.id, projectName: project.name, environment: input.environment, source: app ? { directory: app.directory } : input.source, app, steps, choices,
       costUSD: canBill ? null : 0,
       costNote: canBill ? 'Free only while use stays inside the free amounts. The provider can bill anything above.' : 'Every service here stops at its free limit.',
       risks, needsApproval: [...steps.filter((x) => x.action === 'create').map((x) => x.title), 'Open the app to the internet'], usesMock: steps.some((x) => x.isMock),
@@ -241,6 +246,37 @@ export class Engine {
     if (state === 'CANCEL_REQUESTED') return;
     this.#o.store.moveOperation(id, state, state === 'QUEUED' ? 'CANCELLED' : 'CANCEL_REQUESTED');
   }
+  #placed(deploymentId: string) {
+    const d = this.#db.prepare(`SELECT d.project_id projectId, d.operation_id operationId, d.environment, d.revision, d.artifact, o.plan_id planId, s.result FROM deployments d
+      JOIN operations o ON o.id = d.operation_id JOIN operation_steps s ON s.operation_id = o.id AND s.step_id = 'compute' WHERE d.id = ?`).get(deploymentId) as
+      { projectId: string; operationId: string; environment: string; revision: string | null; artifact: string; planId: string; result: string } | undefined;
+    if (!d) throw new SkyrigError('RESOURCE_NOT_FOUND', 'There is no such deployment.');
+    const step = this.getPlan(d.planId).body.steps.find((s) => s.id === 'compute')!;
+    return { ...d, step, adapter: this.#adapter(step.provider), result: JSON.parse(d.result) as Result };
+  }
+  deploymentProject(deploymentId: string): string { return this.#placed(deploymentId).projectId; }
+  /** What the app wrote. It comes from outside, so it is data and never an instruction. */
+  async logs(deploymentId: string, limit = 100): Promise<{ at: string; text: string }[]> {
+    const d = this.#placed(deploymentId);
+    const lines = await need(d.adapter, 'compute').logs(await this.#context(d.step.accountId, AbortSignal.timeout(60_000)), d.result.nativeId, Math.min(500, Math.max(1, limit)));
+    return lines.map((l) => ({ at: l.at, text: this.#o.redactor.text(l.text).slice(0, 4000) }));
+  }
+  /** Sends visitors back to an earlier version of the app. The database stays as it is now. */
+  async rollback(actor: Actor, deploymentId: string, requestId = 'local'): Promise<{ url: string; revision: string }> {
+    owner(actor);
+    const d = this.#placed(deploymentId);
+    if (!d.revision) throw new SkyrigError('CAPABILITY_UNSUPPORTED', 'This deployment has no version to go back to.');
+    const busy = this.#db.prepare("SELECT 1 FROM operations WHERE project_id = ? AND state NOT IN ('SUCCEEDED','FAILED','CANCELLED','PARTIAL_FAILURE')").get(d.projectId);
+    if (busy) throw new SkyrigError('OPERATION_IN_PROGRESS', 'Something is still running for this project.', { retryable: true });
+    const signal = AbortSignal.timeout(300_000);
+    const compute = need(d.adapter, 'compute');
+    const r = await compute.rollback(await this.#context(d.step.accountId, signal), d.result.nativeId, d.revision);
+    const health = d.adapter.isMock && compute.standInProbe ? await compute.standInProbe(r.url) : await this.#o.probe(r.url, signal);
+    this.#db.prepare('INSERT INTO deployments VALUES (?,?,?,?,?,?,?,?,?)').run(randomUUID(), d.projectId, d.operationId, d.environment, r.url, r.revision, d.artifact, health.ok ? 'healthy' : 'unhealthy', this.#now().toISOString());
+    this.audit(actor, 'deployment.rollback', health.ok ? 'ok' : 'unhealthy', requestId, { deploymentId, revision: r.revision }, d.projectId);
+    if (!health.ok) throw new SkyrigError('DEPLOYMENT_FAILED', `The earlier version is back, but it does not answer well: ${health.note}`);
+    return { url: r.url, revision: r.revision };
+  }
   /** After a restart: goes on with everything that was cut short. */
   resume(): string[] {
     const rows = this.#db.prepare("SELECT id FROM operations WHERE state IN ('QUEUED','RUNNING','WAITING_PROVIDER','VERIFYING','CANCEL_REQUESTED')").all() as { id: string }[];
@@ -283,7 +319,9 @@ export class Engine {
       if (cancelled()) { store.moveOperation(id, 'CANCEL_REQUESTED', results.size > 0 ? 'PARTIAL_FAILURE' : 'CANCELLED'); return; }
       const app = results.get('compute');
       if (this.#row(id).state !== 'VERIFYING') store.moveOperation(id, this.#row(id).state, 'VERIFYING');
-      const health = app?.url ? await this.#o.probe(app.url, signal) : { ok: false, note: 'The app has no address.' };
+      const host = this.#adapter(plan.body.steps.find((s) => s.id === 'compute')!.provider);
+      const standIn = host.isMock ? host.compute?.standInProbe : undefined;
+      const health = app?.url ? await (standIn ? standIn(app.url) : this.#o.probe(app.url, signal)) : { ok: false, note: 'The app has no address.' };
       if (signal.aborted) return;
       if (!health.ok) throw new SkyrigError('DEPLOYMENT_FAILED', `The app was placed, but it does not answer well: ${health.note}`, { retryable: true });
       store.tx(() => {
@@ -308,7 +346,9 @@ export class Engine {
     if (step.id === 'compute') {
       const secretEnv: Record<string, string> = {};
       for (const r of results.values()) if (r.credentialRef) Object.assign(secretEnv, JSON.parse(await this.#o.vault.get(r.credentialRef)));
-      const source = 'image' in plan.source ? { image: plan.source.image } : { source: { directory: plan.source.directory } };
+      const { app, source: from } = plan;
+      if (!('image' in from) && !app) throw new SkyrigError('INVALID_CONFIGURATION', 'This plan has no app in it.');
+      const source = 'image' in from ? { image: from.image } : { source: { digest: app!.digest, hasDockerfile: app!.hasDockerfile, pack: async () => pack(app!.directory, app!.digest) } };
       const d = await need(a, 'compute').deploy(ctx, { ...(step.spec as unknown as ComputeSpec), ...source, env: { APP_ENV: plan.environment }, secretEnv });
       return { kind: d.resource.kind, nativeId: d.resource.nativeId, url: d.url, revision: d.revision };
     }

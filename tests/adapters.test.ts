@@ -42,6 +42,7 @@ async function neonApi(plan = 'free') {
     if (path === '/projects') return [200, { projects: projects.filter((p) => p.org_id === query.get('org_id')), pagination: { cursor: 'x' } }];
     if (path.endsWith('/operations/op1')) return [200, { operation: { status: ++polls < 3 ? 'running' : 'finished' } }];
     if (path.endsWith('/connection_uri')) return [200, { uri: 'postgresql://app_owner:npg_secret@ep-1-pooler.neon.test/app?sslmode=require' }];
+    if (path.endsWith('/branches')) return [200, { branches: [{ logical_size: 5e6 }, { logical_size: 7e8 }] }];
     const one = projects.find((p) => path === `/projects/${p.id}`);
     if (one && method === 'DELETE') { projects.splice(projects.indexOf(one), 1); return [200, {}]; }
     return one ? [200, { project: one }] : [404, { code: 'NOT_FOUND', message: 'x' }];
@@ -131,6 +132,11 @@ it('Neon: waits until the database is there, uses the pooled address and the sma
   expect(secrets).toMatchObject({ DB_CONNECTION: 'pgsql', DB_HOST: 'ep-1-pooler.neon.test', DB_PASSWORD: 'npg_secret' });
   expect(w.projects[0]).toMatchObject({ region_id: 'aws-ap-southeast-1', default_endpoint_settings: { autoscaling_limit_max_cu: 0.25 } });
   await expect(w.adapter.database!.create(w.ctx, { ...spec, region: 'mars', engine: 'postgresql' })).rejects.toMatchObject({ code: 'REGION_UNAVAILABLE' });
+});
+it('Neon: takes storage from the branches, because the number of the project always says 0', async () => {
+  const w = await neonApi();
+  await w.adapter.database!.create(w.ctx, { ...spec, engine: 'postgresql' });
+  expect((await w.adapter.quotas(w.ctx)).find((q) => q.metric === 'storage')).toMatchObject({ observedUsage: 7e8, limit: 1e9, confidence: 'verified' });
 });
 it('Neon: notices a paid plan', async () => {
   const w = await neonApi('scale');

@@ -51,11 +51,17 @@ describe('web client', () => {
     await expect(c.json({ path: 'x' })).rejects.toMatchObject({ details: { status: 302 } });
     expect(n).toBe(1);
   });
+  it('takes a foreign address for a name inside the provider, so the key never goes there', async () => {
+    let asked = '';
+    const { c } = await client((q, s) => { asked = q.url ?? ''; s.end('{}'); });
+    await c.json({ path: 'https://evil.example/x' });
+    await c.json({ path: '//evil.example/x' });
+    expect(asked).toMatch(/^\/api\/v1\//);
+  });
   it('gives up in time and stays inside the provider', async () => {
     const { c } = await client(() => undefined, { timeoutMs: 80, attempts: 1 });
     await expect(c.json({ path: 'x' })).rejects.toThrow(/in time/);
     await expect(c.json({ path: '../../admin' })).rejects.toThrow(/leaves the provider/);
-    await expect(c.json({ path: 'https://evil.example/x' })).rejects.toThrow(/leaves the provider/);
     expect(() => new HttpClient({ provider: 'p', baseUrl: 'http://example.com', authorize: async () => ({}) })).toThrow(/HTTPS/);
   });
 });

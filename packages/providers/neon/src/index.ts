@@ -8,7 +8,7 @@ const capability: Capability = {
 };
 interface Project {
   id: string; name: string; region_id: string; org_id?: string; pg_version?: number;
-  compute_time_seconds?: number; data_transfer_bytes?: number; synthetic_storage_size?: number; consumption_period_end?: string;
+  compute_time_seconds?: number; data_transfer_bytes?: number; consumption_period_end?: string;
 }
 interface Org { id: string; name: string; plan?: string }
 
@@ -41,7 +41,7 @@ export function neon(o: Pick<HttpOptions, 'fetch' | 'sleep'> & { baseUrl?: strin
     return env(uri);
   };
   return {
-    id: 'neon', name: 'Neon', isMock: false, capabilities: [capability],
+    id: 'neon', name: 'Neon', isMock: false, capabilities: [capability], keyHelp: { url: 'https://neon.com/docs/manage/api-keys', text: 'Make a personal or an organization API key. The free plan needs no card.' },
     async authenticate({ secret, signal }) {
       const h = http(secret);
       const s = signal ? { signal } : {};
@@ -63,7 +63,10 @@ export function neon(o: Pick<HttpOptions, 'fetch' | 'sleep'> & { baseUrl?: strin
         });
         meter('compute', 'CU-seconds', 360_000, d.compute_time_seconds, 'suspend', true);
         meter('transfer', 'bytes', 5e9, d.data_transfer_bytes, 'suspend', true);
-        meter('storage', 'bytes', 1e9, d.synthetic_storage_size, 'hard-stop', false);
+        // The storage number of the project itself is retired and always says 0. The limit counts for each branch, so the biggest one decides.
+        const { branches } = await http(c.secret).json<{ branches: { logical_size?: number }[] }>({ path: `projects/${encodeURIComponent(p.id)}/branches`, ...sig(c) });
+        const sizes = branches.flatMap((b) => (b.logical_size === undefined ? [] : [b.logical_size]));
+        meter('storage', 'bytes', 1e9, sizes.length > 0 ? Math.max(...sizes) : undefined, 'hard-stop', false);
       }
       return out;
     },

@@ -59,7 +59,7 @@ export function cloudflare(o: Pick<HttpOptions, 'fetch' | 'sleep'> & { baseUrl?:
     };
   };
   return {
-    id: 'cloudflare', name: 'Cloudflare', isMock: false, capabilities: [r2],
+    id: 'cloudflare', name: 'Cloudflare', isMock: false, capabilities: [r2], keyHelp: { url: 'https://developers.cloudflare.com/fundamentals/api/get-started/create-token/', text: 'Make a token that may edit Workers R2 Storage and Account API Tokens. R2 has to be switched on first, and that needs a payment method.' },
     async authenticate({ secret, signal }) {
       const h = http(secret);
       const s = signal ? { signal } : {};

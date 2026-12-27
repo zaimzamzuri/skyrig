@@ -1,0 +1,96 @@
+import { createHash } from 'node:crypto';
+import { closeSync, existsSync, fstatSync, lstatSync, openSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { gzipSync } from 'node:zlib';
+import { SkyrigError } from '@skyrig/contracts';
+
+export interface Inspection { directory: string; digest: string; files: number; bytes: number; runtime: string; hasDockerfile: boolean; leftOut: string[] }
+interface Entry { path: string; data: Buffer; executable: boolean }
+
+const MAX_BYTES = 100 * 1024 * 1024;
+const MAX_FILES = 20_000;
+/** Never leaves this computer, whatever the app says. */
+const SECRET = [/^\.env(\..+)?$/i, /\.(pem|key|p12|pfx|jks|keystore|kdbx)$/i, /^id_(rsa|dsa|ecdsa|ed25519)/i, /^\.(npmrc|netrc|pgpass|htpasswd)$/i, /^auth\.json$/i, /service[-_]?account.*\.json$/i, /credentials.*\.json$/i];
+const EXAMPLE = /^\.env\.(example|sample|dist)$/i;
+const SKIP = new Set(['.git', '.hg', '.svn', '.idea', '.vscode', '.ssh', '.aws', '.azure', '.gnupg', 'node_modules', '.DS_Store', 'Thumbs.db']);
+const MARKS: readonly (readonly [string, string])[] = [['composer.json', 'php'], ['index.php', 'php'], ['public/index.php', 'php'], ['package.json', 'node'], ['requirements.txt', 'python'], ['pyproject.toml', 'python'], ['go.mod', 'go'], ['index.html', 'static']];
+
+function collect(directory: string): { root: string; entries: Entry[]; leftOut: string[] } {
+  const bad = (m: string) => new SkyrigError('VALIDATION_FAILED', m);
+  if (!isAbsolute(directory)) throw bad('Please give the full path of the app.');
+  let root: string;
+  try { root = realpathSync.native(resolve(directory)); } catch { throw bad('This folder does not exist.'); }
+  if (dirname(root) === root || root === realpathSync.native(homedir())) throw bad('This is not the folder of one app.');
+  if (!existsSync(join(root, 'Dockerfile')) && !MARKS.some(([f]) => existsSync(join(root, f)))) throw bad('No app was found in this folder. Skyrig looks for a Dockerfile, composer.json, index.php, package.json and the like.');
+  const entries: Entry[] = [];
+  const leftOut: string[] = [];
+  let bytes = 0;
+  const vendor = existsSync(join(root, 'composer.lock'));
+  const walk = (inside: string) => {
+    for (const d of readdirSync(join(root, inside), { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
+      const path = inside ? `${inside}/${d.name}` : d.name;
+      if (SKIP.has(d.name) || (path === 'vendor' && vendor)) continue;
+      if (SECRET.some((r) => r.test(d.name)) && !EXAMPLE.test(d.name)) { leftOut.push(path); continue; }
+      const full = join(root, path);
+      // A link can point anywhere on this computer, so none is followed.
+      if (d.isSymbolicLink() || lstatSync(full).isSymbolicLink()) { leftOut.push(path); continue; }
+      if (d.isDirectory()) { walk(path); continue; }
+      if (!d.isFile()) continue;
+      const fd = openSync(full, 'r');
+      try {
+        const s = fstatSync(fd);
+        bytes += s.size;
+        if (bytes > MAX_BYTES || entries.length >= MAX_FILES) throw bad('This app is too big to upload: more than 100 MB or 20,000 files.');
+        entries.push({ path, data: readFileSync(fd), executable: (s.mode & 0o111) !== 0 });
+      } finally { closeSync(fd); }
+    }
+  };
+  walk('');
+  return { root, entries, leftOut };
+}
+function digestOf(entries: readonly Entry[]): string {
+  const h = createHash('sha256');
+  for (const e of entries) h.update(`${e.path}\0${e.data.length}\0`).update(e.data);
+  return h.digest('hex');
+}
+/** Reads the app without running anything in it. */
+export function inspect(directory: string): Inspection {
+  const { root, entries, leftOut } = collect(directory);
+  const names = new Set(entries.map((e) => e.path));
+  return {
+    directory: root, digest: digestOf(entries), files: entries.length, bytes: entries.reduce((n, e) => n + e.data.length, 0),
+    runtime: MARKS.find(([f]) => names.has(f))?.[1] ?? 'docker', hasDockerfile: names.has('Dockerfile'), leftOut,
+  };
+}
+/** Packs exactly what was planned. If a file was changed since then, it stops. */
+export function pack(directory: string, digest: string): Buffer {
+  const { entries } = collect(directory);
+  if (digestOf(entries) !== digest) throw new SkyrigError('RESOURCE_CONFLICT', 'The app was changed after this plan was made. Please make a new plan.');
+  return gzipSync(Buffer.concat([...entries.flatMap((e) => tarEntry(e)), Buffer.alloc(1024)]));
+}
+
+function header(name: string, size: number, mode: number, type: string): Buffer {
+  const b = Buffer.alloc(512);
+  const octal = (v: number, at: number, len: number) => b.write(`${v.toString(8).padStart(len - 1, '0')}\0`, at, 'latin1');
+  b.write(name, 0, 100, 'utf8');
+  octal(mode, 100, 8); octal(0, 108, 8); octal(0, 116, 8); octal(size, 124, 12); octal(0, 136, 12);
+  b.write('        ', 148, 'latin1'); b.write(type, 156, 'latin1'); b.write('ustar\u000000', 257, 'latin1');
+  b.write(`${b.reduce((n, x) => n + x, 0).toString(8).padStart(6, '0')}\0 `, 148, 'latin1');
+  return b;
+}
+const padded = (d: Buffer): Buffer => Buffer.concat([d, Buffer.alloc((512 - (d.length % 512)) % 512)]);
+function tarEntry(e: Entry): Buffer[] {
+  const mode = e.executable ? 0o755 : 0o644;
+  const plain = Buffer.byteLength(e.path) <= 100 && /^[\x20-\x7e]*$/.test(e.path);
+  const extra: Buffer[] = [];
+  if (!plain) {
+    // The number in front counts itself too.
+    const rest = ` path=${e.path}\n`;
+    let n = Buffer.byteLength(rest);
+    while (n !== Buffer.byteLength(rest) + String(n).length) n = Buffer.byteLength(rest) + String(n).length;
+    const pax = Buffer.from(`${n}${rest}`);
+    extra.push(header('PaxHeader', pax.length, 0o644, 'x'), padded(pax));
+  }
+  return [...extra, header(plain ? e.path : 'long-name', e.data.length, mode, '0'), padded(e.data)];
+}

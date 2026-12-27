@@ -59,7 +59,7 @@ export class HttpClient {
 
   async send(r: HttpRequest): Promise<{ status: number; headers: Headers; text: string }> {
     const method = r.method ?? 'GET';
-    const url = new URL(r.path.replace(/^\/+/, ''), this.#base);
+    const url = new URL(`./${r.path.replace(/^\/+/, '')}`, this.#base);
     if (url.origin !== this.#base.origin || !url.pathname.startsWith(this.#base.pathname)) throw new SkyrigError('VALIDATION_FAILED', 'The address leaves the provider.');
     for (const [k, v] of Object.entries(r.query ?? {})) if (v !== undefined) url.searchParams.set(k, String(v));
     if (Date.now() < this.#openUntil) throw this.#error('PROVIDER_UNAVAILABLE', 'failed several times in a row, so Skyrig waits a moment', true, {});

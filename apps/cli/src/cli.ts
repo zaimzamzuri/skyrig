@@ -85,7 +85,7 @@ export async function runCli(argv: readonly string[], p: CliParts): Promise<numb
   list('providers', 'Providers', '/providers', ['id', 'name'], 'No providers.');
   list('projects', 'Projects', '/projects', ['name', 'id'], 'No projects yet. Make one with: skyrig new <name>');
   list('stacks', 'Saved stacks', '/blueprints', ['name', 'version'], 'No stacks yet. Save one with: skyrig save <file>');
-  list('deployments', 'Deployed apps', '/deployments', ['environment', 'health', 'url'], 'Nothing is deployed yet.');
+  list('deployments', 'Deployed apps', '/deployments', ['id', 'environment', 'health', 'url'], 'Nothing is deployed yet.');
   list('operations', 'Latest operations', '/operations', ['id', 'state', 'createdAt'], 'Nothing has run yet.');
   program.command('quotas').description('How much of the free amounts is used').action(async () => {
     const rows = await (await client()).get<Row[]>('/quotas');
@@ -107,6 +107,7 @@ export async function runCli(argv: readonly string[], p: CliParts): Promise<numb
     await follow(c, (await c.post<{ operationId: string }>(`/plans/${part(id)}/apply`, {}, { 'idempotency-key': o.request ?? randomUUID() })).operationId);
   });
   program.command('watch <operation>').description('Follow an operation').action(async (id: string) => follow(await client(), id));
+  program.command('logs <deployment>').description('The latest lines an app wrote').action(async (id: string) => { const rows = await (await client()).get<{ at: string; text: string }[]>(`/deployments/${part(id)}/logs`); show(rows, () => rows.map((r) => `${r.at}  ${r.text}`).join('\n') || 'The app wrote nothing yet.'); });
   program.command('cancel <operation>').description('Stop after the current step; what exists stays').action(async (id: string) => { await (await client()).post(`/operations/${part(id)}/cancel`); p.out('It stops after the current step.'); });
   program.command('retry <operation>').description('Go on with something that failed').action(async (id: string) => { const c = await client(); await c.post(`/operations/${part(id)}/retry`); await follow(c, id); });
   const mcp = program.command('mcp').description('For Claude Code, Cursor and other coding agents');

@@ -12,6 +12,8 @@
     "packages/providers/*"
   ],
   "scripts": {
+    "build": "vite build apps/dashboard",
+    "start": "node --disable-warning=ExperimentalWarning apps/cli/src/main.ts start",
     "check": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run"
   },
@@ -24,14 +26,14 @@
     "zod": "4.6.5"
   },
   "devDependencies": {
-    "@tailwindcss/vite": "4.3.5",
+    "@fontsource-variable/instrument-sans": "6.0.0",
+    "@fontsource/dm-mono": "6.0.0",
     "@types/node": "^24",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@vitejs/plugin-react": "6.4.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "tailwindcss": "4.3.5",
     "typescript": "7.1.2",
     "vite": "8.4.5",
     "vitest": "5.1.2"

@@ -52,7 +52,8 @@ describe('command line', () => {
     const done = await cli('apply', id);
     expect(done).toMatchObject({ code: 0, err: '' });
     expect(done.out).toContain('Online and checked: https://shop-production');
-    expect(JSON.parse((await cli('--json', 'deployments')).out)).toHaveLength(1);
+    const [app] = JSON.parse((await cli('--json', 'deployments')).out);
+    expect((await cli('logs', app.id)).out).toContain('A line from the stand-in');
   });
   it('explains mistakes, and says when Skyrig is not there', async () => {
     await cli('login', '--url', d.url);
@@ -78,7 +79,7 @@ describe('MCP', () => {
       return { failed: r.isError === true, data: JSON.parse(r.content[0]!.text) };
     };
     const names = (await agent.listTools()).tools.map((t) => t.name);
-    expect(names).toHaveLength(14);
+    expect(names).toHaveLength(15);
     expect(names.join()).not.toMatch(/approve|connect|key|shell/);
     const projectId = (await use('create_project', { name: 'shop' })).data.id;
     const blueprintId = (await use('save_blueprint', { manifest: stack })).data.id;

@@ -1,5 +1,7 @@
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import { randomUUID } from 'node:crypto';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join, relative } from 'node:path';
 import { z } from 'zod';
 import { SkyrigError } from '@skyrig/contracts';
 import type { Logger } from '@skyrig/logging';
@@ -13,6 +15,15 @@ const STATUS: Partial<Record<string, number>> = {
 };
 const COOKIE = 'skyrig_session';
 const cookieOf = (q: FastifyRequest) => (q.headers.cookie ?? '').split(';').map((c) => c.trim().split('=')).find(([n]) => n === COOKIE)?.[1];
+
+const TYPES: Record<string, string> = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', svg: 'image/svg+xml', woff2: 'font/woff2' };
+function webFiles(dir: string): Map<string, { type: string; data: Buffer }> {
+  return new Map((readdirSync(dir, { recursive: true, withFileTypes: true })).filter((d) => d.isFile()).flatMap((d) => {
+    const full = join(d.parentPath, d.name);
+    const type = TYPES[d.name.split('.').pop() ?? ''];
+    return type ? [[`/${relative(dir, full).replaceAll('\\', '/')}`, { type, data: readFileSync(full) }] as const] : [];
+  }));
+}
 
 export function openApi(list: readonly Route[], version: string): unknown {
   const paths: Record<string, Record<string, unknown>> = {};
@@ -28,7 +39,7 @@ export function openApi(list: readonly Route[], version: string): unknown {
   return { openapi: '3.1.0', info: { title: 'Skyrig', version }, servers: [{ url: '/api/v1' }], security: [{ key: [] }], components: { securitySchemes: { key: { type: 'http', scheme: 'bearer' } } }, paths };
 }
 
-export function createServer(s: Services & { logger: Logger }): FastifyInstance {
+export function createServer(s: Services & { logger: Logger; webDir?: string }): FastifyInstance {
   const app = Fastify({ logger: false, bodyLimit: 1024 * 1024, genReqId: () => `req_${randomUUID()}`, requestTimeout: 60_000 });
   const list = routes(s);
 
@@ -64,6 +75,16 @@ export function createServer(s: Services & { logger: Logger }): FastifyInstance 
     if (!p.success) throw new SkyrigError('VALIDATION_FAILED', 'Something in this request is not right.', { details: { issues: p.error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })) } });
     return p.data;
   };
+
+  if (s.webDir) {
+    // The list of files is read once, so an address can only ever name a file that is on it.
+    const files = webFiles(s.webDir);
+    app.get('/*', async (q, a) => {
+      const f = files.get(new URL(q.url, 'http://x').pathname.replace(/^\/$/, '/index.html'));
+      if (!f) throw new SkyrigError('RESOURCE_NOT_FOUND', 'There is nothing at this address.');
+      return a.header('content-type', f.type).send(f.data);
+    });
+  }
 
   void app.register(async (api) => {
     const Pass = z.strictObject({ passphrase: z.string().min(1).max(500) });

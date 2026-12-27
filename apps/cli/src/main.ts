@@ -1,0 +1,54 @@
+#!/usr/bin/env node
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { SkyrigError } from '@skyrig/contracts';
+import { OsVault, osEntries } from '@skyrig/credential-vault';
+import { VERSION, homeDir, startDaemon } from '@skyrig/daemon';
+import { Redactor } from '@skyrig/logging';
+import { createMcp } from '@skyrig/mcp';
+import { cloudflare } from '@skyrig/provider-cloudflare';
+import { google } from '@skyrig/provider-google';
+import { MockCloud } from '@skyrig/provider-mock';
+import { neon } from '@skyrig/provider-neon';
+import { tidb } from '@skyrig/provider-tidb';
+import { runCli } from './cli.ts';
+
+function askSecret(question: string): Promise<string> {
+  const { stdin, stderr } = process;
+  if (!stdin.isTTY) return Promise.reject(new SkyrigError('USER_ACTION_REQUIRED', 'A person has to type the passphrase in a terminal.'));
+  stderr.write(question);
+  stdin.setRawMode(true); stdin.resume(); stdin.setEncoding('utf8');
+  return new Promise((done, stop) => {
+    let text = '';
+    const end = (work: () => void) => { stdin.setRawMode(false); stdin.pause(); stdin.off('data', on); stderr.write('\n'); work(); };
+    const on = (chunk: string) => {
+      for (const c of chunk) {
+        if (c === '\r' || c === '\n') return end(() => done(text));
+        if (c === '\u0003') return end(() => stop(new SkyrigError('OPERATION_CANCELLED', 'Stopped.')));
+        if (c === '\u007f' || c === '\b') text = [...text].slice(0, -1).join('');
+        else if (c >= ' ') text += c;
+      }
+    };
+    stdin.on('data', on);
+  });
+}
+const webDir = fileURLToPath(new URL('../../dashboard/dist', import.meta.url));
+process.exitCode = await runCli(process.argv.slice(2), {
+  home: homeDir(), vault: new OsVault(await osEntries(), new Redactor()), version: VERSION, askSecret,
+  out: (t) => process.stdout.write(`${t}\n`), err: (t) => process.stderr.write(`${t}\n`),
+  serve: async (port) => {
+    // The stand-in only appears when somebody asks for it, so nobody mistakes it for a cloud.
+    const adapters = [google(), tidb(), neon(), cloudflare(), ...(process.env['SKYRIG_STAND_IN'] === '1' ? [Object.assign(new MockCloud(), { alwaysHealthy: true }).adapter()] : [])];
+    const d = await startDaemon({ port, adapters, ...(existsSync(webDir) ? { webDir } : {}) });
+    process.stdout.write(`Skyrig is running at ${d.url}\nStop it with Ctrl+C. Apps that are online stay online.\n`);
+    await new Promise<void>((r) => { process.once('SIGINT', () => r()); process.once('SIGTERM', () => r()); });
+    await d.stop();
+  },
+  mcp: async (client) => {
+    const server = createMcp(client, VERSION);
+    const closed = new Promise<void>((r) => { server.server.onclose = () => r(); process.stdin.once('end', () => r()); });
+    await server.connect(new StdioServerTransport());
+    await closed;
+  },
+});

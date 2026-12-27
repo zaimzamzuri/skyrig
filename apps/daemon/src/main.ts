@@ -34,7 +34,7 @@ export async function probe(url: string, signal: AbortSignal, o: { tries?: numbe
   return { ok: false, note };
 }
 
-export interface DaemonOptions { home?: string; port?: number; adapters: readonly ProviderAdapter[]; entries?: EntryOpener; probe?: typeof probe }
+export interface DaemonOptions { home?: string; port?: number; adapters: readonly ProviderAdapter[]; entries?: EntryOpener; probe?: typeof probe; webDir?: string }
 export async function startDaemon(o: DaemonOptions): Promise<{ url: string; stop: () => Promise<void> }> {
   const home = o.home ?? homeDir();
   mkdirSync(home, { recursive: true, mode: 0o700 });
@@ -43,7 +43,7 @@ export async function startDaemon(o: DaemonOptions): Promise<{ url: string; stop
   const store = new Store(join(home, 'skyrig.db'));
   const look = o.probe ?? probe;
   const engine = new Engine({ store, vault: new OsVault(o.entries ?? await osEntries(), redactor), adapters: o.adapters, redactor, probe: (u, s) => look(u, s) });
-  const app = createServer({ engine, store, auth: new Auth(store), adapters: o.adapters, version: VERSION, logger });
+  const app = createServer({ engine, store, auth: new Auth(store), adapters: o.adapters, version: VERSION, logger, ...(o.webDir ? { webDir: o.webDir } : {}) });
   let url: string;
   try {
     // Listening comes first: whoever holds the port is the only one that works on the operations.
