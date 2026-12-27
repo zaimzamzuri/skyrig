@@ -26,7 +26,7 @@ This list is the source for the README and the website. What was tested, and how
 - **Nothing written into your folder.** What the cloud needs to know is added to the upload only.
 - **Your own way wins.** An app with a `Procfile` or a `Dockerfile` starts as it says there.
 - **Missing things are named.** A setting like `APP_KEY`, or a package that the start needs, stands in the plan.
-- **Eleven official starters tried.** Built the way Google builds them, started and opened, again when that part of Skyrig changes.
+- **Eleven official starters tried.** Built with the builder that Google uses, or a `Dockerfile` for Rails, then started and opened, again when that part of Skyrig changes.
 
 ## Examples
 

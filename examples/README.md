@@ -18,4 +18,4 @@ Nine small apps to put online with Skyrig, or to start your own from. Each is on
 
 They have no sign-in: everybody with the address can use them. Add one before you keep something private in them.
 
-[A check on GitHub](../.github/workflows/examples.yml) packs each app as Skyrig does, builds it with the builder that Google Cloud Run uses, or with Cloudflare's own tool, starts it with a real database, uses it and takes its picture.
+[A check on GitHub](../.github/workflows/examples.yml) packs each app as Skyrig does, builds it with the builder that Google Cloud Run uses, with Cloudflare's own tool or, for Ruby, with the `Dockerfile` that Skyrig adds, starts it with a real database, uses it and takes its picture.

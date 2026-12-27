@@ -13,7 +13,7 @@ Bring what you know, and let your agent run it. With everything from 0.2.0 and 0
 - Fixed: the files of an app carried the date 1970, so Java did not find some of them, and browsers could keep an old picture after a new version
 - Fixed: a PHP app with a `public` folder was served from the folder above it
 
-Eleven official starters and the examples were built the way Google builds them, started with real databases and opened. No cloud was tried with a real account yet.
+Eleven official starters and the examples were built with the builder that Google uses, or a `Dockerfile` for Ruby, started and opened, with real databases where they need one. No cloud was tried with a real account yet.
 
 ## 0.3.0 (28 December 2026)
 
