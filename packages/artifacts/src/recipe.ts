@@ -63,11 +63,13 @@ wait -n
 exit 1`;
 const script = (...lines: string[]) => ({ Procfile: 'web: bash skyrig-start.sh\n', 'skyrig-start.sh': `#!/bin/bash\n# Added by Skyrig to the upload, not to your folder. A Procfile or a Dockerfile of your own takes its place.\nset -e\n${lines.join('\n')}\n` });
 /** Symfony does not start without this file, and the own one stays at home because it can hold passwords. Settings of the app win over these. */
-const SYMFONY_ENV = '# Added by Skyrig to the upload. It holds no secrets.\nAPP_ENV=prod\nAPP_SECRET=\nDEFAULT_URI=http://localhost\nMAILER_DSN=null://null\nMESSENGER_TRANSPORT_DSN=sync://\n';
+const SYMFONY_ENV = '# Added by Skyrig to the upload. It holds no secrets.\nAPP_ENV=prod\nAPP_SECRET=\nDEFAULT_URI=http://localhost\nMAILER_DSN=null://null\nMESSENGER_TRANSPORT_DSN=sync://\nDATABASE_URL="postgresql://app@127.0.0.1:5432/app?serverVersion=17&charset=utf8"\n';
+/** The building stops when a setting of the app is not known. So its names go along, but never what is in them. */
+const symfonyEnv = (names: readonly string[]) => SYMFONY_ENV + names.filter((n) => !SYMFONY_ENV.includes(`\n${n}=`)).map((n) => `${n}=\n`).join('');
 const DB = '[ -n "${DATABASE_URL:-}${DB_HOST:-}" ]';
 const tables = (what: string) => `Tables: ${what} brings its tables up to date each time it starts.`;
 
-export function recipe(runtime: string, names: ReadonlySet<string>, read: Read): Recipe {
+export function recipe(runtime: string, names: ReadonlySet<string>, read: Read, settings: readonly string[] = []): Recipe {
   const out: Recipe = { framework: null, files: {}, notes: [], needs: [] };
   if (names.has('Dockerfile')) return out;
   const own = names.has('Procfile');
@@ -79,7 +81,7 @@ export function recipe(runtime: string, names: ReadonlySet<string>, read: Read):
     const web = names.has('public/index.php');
     const php = (...before: string[]) => ({ ...script(...before, PHP_START), 'skyrig-nginx.conf': nginx(web ? '/workspace/public' : '/workspace'), 'skyrig-fastcgi.conf': FASTCGI });
     if (req['laravel/framework']) return as('Laravel', php('export LOG_CHANNEL="${LOG_CHANNEL:-stderr}"', `if ${DB}; then php artisan migrate --force; fi`), [tables('Laravel')], ['APP_KEY']);
-    if (req['symfony/framework-bundle']) return as('Symfony', { ...(names.has('.env') ? {} : { '.env': SYMFONY_ENV }), ...php('export APP_ENV=prod', `if ${DB} && [ -d vendor/doctrine/doctrine-migrations-bundle ]; then php bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration; fi`) }, [tables('Symfony')], ['APP_SECRET']);
+    if (req['symfony/framework-bundle']) return as('Symfony', { ...(names.has('.env') ? {} : { '.env': symfonyEnv(settings) }), ...php('export APP_ENV=prod', `if ${DB} && [ -d vendor/doctrine/doctrine-migrations-bundle ]; then php bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration; fi`) }, [tables('Symfony')], ['APP_SECRET']);
     return as(req['slim/slim'] ? 'Slim' : null, php());
   }
   if (runtime === 'node') {
@@ -104,9 +106,12 @@ export function recipe(runtime: string, names: ReadonlySet<string>, read: Read):
   }
   if (runtime === 'ruby') {
     const gems = `${read('Gemfile') ?? ''}`;
-    if (names.has('bin/rails')) return as('Rails', script('export RAILS_ENV="${RAILS_ENV:-production}" RAILS_LOG_TO_STDOUT=1 RAILS_SERVE_STATIC_FILES=1', `if ${DB}; then bundle exec ruby bin/rails db:prepare; fi`, `exec bundle exec ruby bin/rails server -b 0.0.0.0 -p "${PORT}"`),
-      [tables('Rails'), ...(/solid_(cache|queue|cable)/.test(gems) ? ['Rails: Solid Cache, Queue and Cable want databases of their own. Let them share the main one in config/database.yml, or take them out.'] : [])], ['SECRET_KEY_BASE']);
-    if (names.has('config.ru')) return as(/['"]sinatra['"]/.test(gems) ? 'Sinatra' : null, script(/['"]puma['"]/.test(gems) ? `exec bundle exec puma -b "tcp://0.0.0.0:${PORT}"` : `exec bundle exec rackup -o 0.0.0.0 -p "${PORT}"`));
+    // Rails writes ruby-3.4.1, and the builder of Google only reads 3.4.1.
+    const version = read('.ruby-version')?.trim(); const plain: Record<string, string> = version?.startsWith('ruby-') ? { '.ruby-version': `${version.slice(5)}\n` } : {};
+    const lock = names.has('Gemfile.lock') ? [] : ['Ruby: the file Gemfile.lock is missing, and Google does not build without it. Run bundle install, or bundle lock, in your app.'];
+    if (names.has('bin/rails')) return as('Rails', { ...plain, ...script('export RAILS_ENV="${RAILS_ENV:-production}" RAILS_LOG_TO_STDOUT=1 RAILS_SERVE_STATIC_FILES=1', `if ${DB}; then bundle exec ruby bin/rails db:prepare; fi`, `exec bundle exec ruby bin/rails server -b 0.0.0.0 -p "${PORT}"`) },
+      [tables('Rails'), ...lock, ...(/solid_(cache|queue|cable)/.test(gems) ? ['Rails: Solid Cache, Queue and Cable want databases of their own. Let them share the main one in config/database.yml, or take them out.'] : [])], ['SECRET_KEY_BASE']);
+    if (names.has('config.ru')) return as(/['"]sinatra['"]/.test(gems) ? 'Sinatra' : null, { ...plain, ...script(/['"]puma['"]/.test(gems) ? `exec bundle exec puma -b "tcp://0.0.0.0:${PORT}"` : `exec bundle exec rackup -o 0.0.0.0 -p "${PORT}"`) }, lock);
     return as(null, {}, own ? [] : ['Ruby: Google cannot guess how this app starts. Add a config.ru, or a file Procfile with a line like: web: ruby app.rb']);
   }
   if (runtime === 'java') return as(/spring-boot/.test(`${read('pom.xml') ?? ''}${read('build.gradle') ?? ''}${read('build.gradle.kts') ?? ''}`) ? 'Spring Boot' : null);

@@ -1,3 +1,6 @@
+/** What a language needs to be heard at Google. .NET listens only inside its own box without this. */
+export const startSettings = (runtime: string | undefined): Record<string, string> => (runtime === 'dotnet' ? { ASPNETCORE_URLS: 'http://0.0.0.0:8080' } : {});
+
 /** Some frameworks look for their database under a name of their own. They get it there, beside the usual DB_HOST and so on. */
 export function connectionFor(runtime: string | undefined, framework: string | undefined, s: Readonly<Record<string, string>>): Record<string, string> {
   const kind = s['DB_CONNECTION'];

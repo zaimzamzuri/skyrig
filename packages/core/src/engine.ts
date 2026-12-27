@@ -6,7 +6,7 @@ import type { Redactor } from '@skyrig/logging';
 import type { Store } from '@skyrig/persistence';
 import { need, type BackupSpec, type ComputeSpec, type Context, type Created, type FoundResource, type ProviderAdapter, type StoredBackup } from '@skyrig/provider-sdk';
 import { BACKUP_IMAGE } from './backup-image.ts';
-import { connectionFor } from './connect.ts';
+import { connectionFor, startSettings } from './connect.ts';
 import { canonical, hashOf } from './hash.ts';
 import { choose, type Candidate, type Choice, type Need } from './select.ts';
 
@@ -606,7 +606,7 @@ export class Engine {
       }
       // What Skyrig made comes last, so a pasted DB_HOST of the own computer never wins over the real one. The keys of the backup are not for the app.
       const made = await secretsOf('database', 'storage');
-      const secretEnv = { ...await this.#ownSettings(plan), ...made, ...connectionFor(app?.runtime, app?.framework, made) };
+      const secretEnv = { ...startSettings(app?.runtime), ...await this.#ownSettings(plan), ...made, ...connectionFor(app?.runtime, app?.framework, made) };
       for (const v of Object.values(secretEnv)) this.#o.redactor.learn(v);
       const front = plan.steps.find((x) => x.id === 'balancer');
       const env: Record<string, string> = { APP_ENV: plan.environment };

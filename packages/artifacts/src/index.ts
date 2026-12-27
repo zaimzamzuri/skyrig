@@ -11,7 +11,7 @@ export * from './recipe.ts';
 
 export interface Inspection { directory: string; digest: string; files: number; bytes: number; runtime: string; hasDockerfile: boolean; leftOut: string[]; framework?: string; notes?: string[]; needs?: string[] }
 export interface SiteFile { path: string; data: Buffer }
-export interface Entry { path: string; data: Buffer; executable: boolean }
+export interface Entry { path: string; data: Buffer; executable: boolean; /** Seconds since 1970. */ time?: number }
 
 const MAX_BYTES = 100 * 1024 * 1024;
 const MAX_FILES = 20_000;
@@ -54,7 +54,7 @@ export function collect(directory: string): { root: string; entries: Entry[]; le
         const s = fstatSync(fd);
         bytes += s.size;
         if (bytes > MAX_BYTES || entries.length >= MAX_FILES) throw bad('This app is too big to upload: more than 100 MB or 20,000 files.');
-        entries.push({ path, data: readFileSync(fd), executable: (s.mode & 0o111) !== 0 });
+        entries.push({ path, data: readFileSync(fd), executable: (s.mode & 0o111) !== 0, time: Math.max(1, Math.floor(s.mtimeMs / 1000)) });
       } finally { closeSync(fd); }
     }
   };
@@ -66,12 +66,14 @@ export function digestOf(entries: readonly Entry[]): string {
   for (const e of entries) h.update(`${e.path}\0${e.data.length}\0`).update(e.data);
   return h.digest('hex');
 }
-const recipeOf = (entries: readonly Entry[], runtime: string): Recipe => { const all = new Map(entries.map((e) => [e.path, e.data])); return recipe(runtime, new Set(all.keys()), (p) => all.get(p)?.toString('utf8')); };
+/** Only the names of the settings in .env. What they hold stays on this computer. */
+const settingNames = (root: string): string[] => { try { return [...new Set([...readFileSync(join(root, '.env'), 'utf8').matchAll(/^(?:export\s+)?([A-Z][A-Z0-9_]*)=/gm)].map((m) => m[1]!))]; } catch { return []; } };
+const recipeOf = (root: string, entries: readonly Entry[], runtime: string): Recipe => { const all = new Map(entries.map((e) => [e.path, e.data])); return recipe(runtime, new Set(all.keys()), (p) => all.get(p)?.toString('utf8'), settingNames(root)); };
 /** Reads the app without running anything in it. */
 export function inspect(directory: string): Inspection {
   const { root, entries, leftOut } = collect(directory);
   const names = new Set(entries.map((e) => e.path));
-  const runtime = kindOf(names) ?? 'docker'; const r = recipeOf(entries, runtime);
+  const runtime = kindOf(names) ?? 'docker'; const r = recipeOf(root, entries, runtime);
   return {
     directory: root, digest: digestOf(entries), files: entries.length, bytes: entries.reduce((n, e) => n + e.data.length, 0),
     runtime, hasDockerfile: names.has('Dockerfile'), leftOut, ...(r.framework ? { framework: r.framework } : {}), ...(r.notes.length > 0 ? { notes: r.notes } : {}), ...(r.needs.length > 0 ? { needs: r.needs } : {}),
@@ -79,9 +81,9 @@ export function inspect(directory: string): Inspection {
 }
 /** Packs exactly what was planned, and how to start it. If a file was changed since then, it stops. */
 export function pack(directory: string, digest: string): Buffer {
-  const { entries } = collect(directory);
+  const { root, entries } = collect(directory);
   if (digestOf(entries) !== digest) throw new SkyrigError('RESOURCE_CONFLICT', 'The app was changed after this plan was made. Please make a new plan.');
-  const more = Object.entries(recipeOf(entries, kindOf(entries.map((e) => e.path)) ?? 'docker').files).map(([path, text]) => ({ path, data: Buffer.from(text), executable: path.endsWith('.sh') }));
+  const more = Object.entries(recipeOf(root, entries, kindOf(entries.map((e) => e.path)) ?? 'docker').files).map(([path, text]) => ({ path, data: Buffer.from(text), executable: path.endsWith('.sh') }));
   return gzipSync(Buffer.concat([...[...entries.filter((e) => !more.some((m) => m.path === e.path)), ...more].flatMap((e) => tarEntry(e)), Buffer.alloc(1024)]));
 }
 
@@ -115,11 +117,13 @@ export function packTexts(files: Record<string, string>): { digest: string; pack
   return { digest: digestOf(entries), pack: async () => gzipSync(Buffer.concat([...entries.flatMap((e) => tarEntry(e)), Buffer.alloc(1024)])) };
 }
 
-function header(name: string, size: number, mode: number, type: string): Buffer {
+/** Web servers tell browsers how old a file is, and Java takes a file from 1970 for a missing one. */
+const MADE_BY_SKYRIG = Date.UTC(2026, 0, 1) / 1000;
+function header(name: string, size: number, mode: number, type: string, time = MADE_BY_SKYRIG): Buffer {
   const b = Buffer.alloc(512);
   const octal = (v: number, at: number, len: number) => b.write(`${v.toString(8).padStart(len - 1, '0')}\0`, at, 'latin1');
   b.write(name, 0, 100, 'utf8');
-  octal(mode, 100, 8); octal(0, 108, 8); octal(0, 116, 8); octal(size, 124, 12); octal(0, 136, 12);
+  octal(mode, 100, 8); octal(0, 108, 8); octal(0, 116, 8); octal(size, 124, 12); octal(time, 136, 12);
   b.write('        ', 148, 'latin1'); b.write(type, 156, 'latin1'); b.write('ustar\u000000', 257, 'latin1');
   b.write(`${b.reduce((n, x) => n + x, 0).toString(8).padStart(6, '0')}\0 `, 148, 'latin1');
   return b;
@@ -137,5 +141,5 @@ function tarEntry(e: Entry): Buffer[] {
     const pax = Buffer.from(`${n}${rest}`);
     extra.push(header('PaxHeader', pax.length, 0o644, 'x'), padded(pax));
   }
-  return [...extra, header(plain ? e.path : 'long-name', e.data.length, mode, '0'), padded(e.data)];
+  return [...extra, header(plain ? e.path : 'long-name', e.data.length, mode, '0', e.time), padded(e.data)];
 }

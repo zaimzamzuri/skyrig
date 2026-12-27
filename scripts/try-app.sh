@@ -21,8 +21,8 @@ case "$db" in
 esac
 # The same extra names that Skyrig gives to some languages.
 mapfile -t more < <(node --disable-warning=ExperimentalWarning -e "
-  import('$here/packages/core/src/connect.ts').then(({ connectionFor }) => { const all = Object.fromEntries(process.argv.slice(3).map((x) => [x.slice(0, x.indexOf('=')), x.slice(x.indexOf('=') + 1)]));
-  for (const [k, v] of Object.entries(connectionFor(process.argv[1], process.argv[2], all))) console.log(k + '=' + v); });" "$runtime" "$framework" "$@")
+  import('$here/packages/core/src/connect.ts').then(({ connectionFor, startSettings }) => { const all = Object.fromEntries(process.argv.slice(3).map((x) => [x.slice(0, x.indexOf('=')), x.slice(x.indexOf('=') + 1)]));
+  for (const [k, v] of Object.entries({ ...startSettings(process.argv[1]), ...connectionFor(process.argv[1], process.argv[2], all) })) console.log(k + '=' + v); });" "$runtime" "$framework" "$@")
 args=(); for x in "$@" "${more[@]}"; do args+=(-e "$x"); done
 docker run -d --name app --network try --memory 512m -p 8080:8080 "${args[@]}" "$name" > /dev/null
 for i in $(seq 1 60); do
