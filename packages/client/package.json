@@ -1,5 +1,5 @@
 {
-  "name": "@skyrig/registry",
+  "name": "@skyrig/client",
   "version": "0.0.0",
   "private": true,
   "type": "module",
