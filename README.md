@@ -2,9 +2,9 @@
 
 <p><a href="https://zaimzamzuri.my/skyrig/"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/hero-dark.svg"><img src=".github/readme/hero-light.svg" width="830" alt="Skyrig. Your app, on free clouds that you own. The app my-shop hangs from three clouds: TiDB Cloud with MySQL, Cloudflare R2 with files and Cloud Run with the app. Below stands a computer that is switched off. The shop is open."></picture></a></p>
 
-**Skyrig puts your app, its database and its files on your own accounts at free cloud services.<br>You see the plan and the cost before anything exists.**<br>It runs on your computer, in a window, in the terminal and for your coding agent. Your apps do not: they stay online when it is off.
+**Skyrig puts a simple page or a whole system on your own accounts at free cloud services.<br>You see the plan and the cost before anything exists.**<br>It runs on your computer, in a window, in the terminal and for your coding agent. Your apps do not: they stay online when it is off.
 
-**[Website, with things to try](https://zaimzamzuri.my/skyrig/)** · **[Download](https://github.com/zaimzamzuri/skyrig/releases/latest)** · [What is free](#what-is-free-and-what-is-not) · [How it works](#how-it-works) · [Coding agents](#for-coding-agents) · [Every feature](#every-feature) · [Guide](docs/GUIDE.md) · [Licence: AGPL-3.0](LICENSE)
+**[Website, with things to try](https://zaimzamzuri.my/skyrig/)** · **[Download](https://github.com/zaimzamzuri/skyrig/releases/latest)** · [Five levels](#five-levels-from-one-page-to-a-system) · [What is free](#what-is-free-and-what-is-not) · [How it works](#how-it-works) · [Coding agents](#for-coding-agents) · [Every feature](#every-feature) · [Guide](docs/GUIDE.md) · [Licence: AGPL-3.0](LICENSE)
 
 [![CI](https://github.com/zaimzamzuri/skyrig/actions/workflows/ci.yml/badge.svg)](https://github.com/zaimzamzuri/skyrig/actions/workflows/ci.yml) [![Latest release](https://img.shields.io/github/v/release/zaimzamzuri/skyrig?label=latest&color=b93800)](https://github.com/zaimzamzuri/skyrig/releases/latest) [![Licence: AGPL-3.0](https://img.shields.io/badge/licence-AGPL--3.0-b93800)](LICENSE)
 
@@ -26,12 +26,12 @@ curl -fsSL https://zaimzamzuri.my/skyrig/get | sh
 
 <br>
 
-<picture><source media="(prefers-color-scheme: dark)" srcset=".github/img/overview-dark.webp"><img src=".github/img/overview-light.webp" alt="The overview of Skyrig: the app my-shop hangs from TiDB Cloud, Cloudflare and Google Cloud Run. Below it, the latest deployments, each marked Online and checked."></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset=".github/img/overview-dark.webp"><img src=".github/img/overview-light.webp" alt="The overview of Skyrig: the app my-shop hangs from its balancer, two copies at Google Cloud Run, TiDB Cloud, Cloudflare and Backblaze. Below it, the latest deployments, each marked Online and checked."></picture>
 
-<p align="center"><sub>The overview. Your app hangs from the clouds that carry it.</sub></p>
+<p align="center"><sub>The overview, with a complete system. Your app hangs from the clouds that carry it.</sub></p>
 
 > [!NOTE]
-> **Where it stands.** This is the first version. Its own tests pass, and the whole way from the plan to an app that is online was tried with stand-in clouds. The connections to Google, TiDB Cloud, Neon and Cloudflare were written from their official documents and tested against copies of their interfaces. **None of them has been tried with a real account yet**, so expect that something needs a fix. If you try one, [please say how it went](https://github.com/zaimzamzuri/skyrig/issues). What was tested, and what was not: [status](docs/STATUS.md).
+> **Where it stands.** Skyrig is days old. Its own tests pass, and the whole way from the first question to a complete system was tried with stand-in clouds. The backup program was tried with a real TiDB and a real PostgreSQL: saved, damaged, put back, compared. The connections to Google, TiDB Cloud, Neon, Cloudflare and Backblaze were written from their official documents and tested against copies of their interfaces. **None of them has been tried with a real account yet**, so expect that something needs a fix. If you try one, [please say how it went](https://github.com/zaimzamzuri/skyrig/issues). What was tested, and what was not: [status](docs/STATUS.md).
 >
 > The pictures show the real window with example accounts and example numbers.
 
@@ -62,17 +62,53 @@ A small app can live for free at the big clouds. But then its database is at one
 | **Cut off half-way** | You look for what is half done | You look for what is half done | It goes on at the same step |
 | **A coding agent needs** | Your cloud keys | A login to your server | A key that cannot approve |
 | **What it costs** | Free parts, two of them bill above | Usually a monthly rent | The same free parts, and nothing for Skyrig |
-| **Domains, email, backups** | What each cloud offers | Whatever you set up | Not yet |
+| **Backups at another company** | You build them | You build them | Level 4: encrypted, by the clock, put back with your yes |
+| **A second copy and a balancer** | You build them | A second server and a balancer | Level 5 |
+| **Domains, email** | What each cloud offers | Whatever you set up | Not yet |
 
 Would you rather have a server? [Project OWN (Open Web Node)](https://github.com/zaimzamzuri/project-own) is a free panel for one, made by the same person.
 
 <br>
 
-<picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/band-02-dark.svg"><img src=".github/readme/band-02-light.svg" width="830" alt="What is free"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/band-02-dark.svg"><img src=".github/readme/band-02-light.svg" width="830" alt="Five levels"></picture>
+
+## Five levels: from one page to a system
+
+<p><picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/levels-dark.svg"><img src=".github/readme/levels-light.svg" width="830" alt="Five levels hang from a beam. 1, a static site, easy. 2, an app, easy. 3, with a database: app, database and files, medium. 4, with backup: the same and a backup, advanced. 5, complete: a balancer, the app, a second copy, the database, the files and the backup, expert."></picture></p>
+
+The guided setup asks how much you need, and then only what that level needs. It leads you through every account, one after the other, with the steps for each key. Start small: an app can be raised to the next level whenever you want, and from level 3 on it keeps its data.
+
+| Level | What you get | Accounts | Payment method |
+|:---|:---|:---|:---|
+| **1. A static site** | Finished pages, or a built React, Vue or Svelte app | Cloudflare | **None** |
+| **2. An app** | PHP, Node.js, Python, Go or a container, asleep when nobody comes | Google | Google |
+| **3. With a database** | MySQL or PostgreSQL, and a place for files if you want | and TiDB Cloud or Neon | Google, and Cloudflare for files |
+| **4. With offsite backup** | Encrypted copies at another company, by the clock and before each new version | and Backblaze | the same |
+| **5. A complete system** | Two copies in two regions, a balancer that goes around a copy that is down, and the backup | and Cloudflare | the same |
+
+<picture><source media="(prefers-color-scheme: dark)" srcset=".github/img/setup-dark.webp"><img src=".github/img/setup-light.webp" alt="The guided setup: five levels, and the fifth one is chosen. It lists what it adds, a second copy in another region and a balancer, and what is good to know."></picture>
+
+<p align="center"><sub>The guided setup. Each level says what it adds, and what to know before you choose it.</sub></p>
+
+### Backups that were really put back
+
+- **At another company.** If the app, its database and its files are at Google, TiDB Cloud and Cloudflare, the copies are at Backblaze.
+- **Only you can read them.** They are encrypted with a recovery key before they leave. Keep that key outside your computer.
+- **Read back and compared.** A copy counts only when it says the same as the database did.
+- **Before every new version.** If that copy fails, the new version does not go online.
+- **Back with your yes.** The plan says what goes away, and the data of that moment is saved first.
+
+<picture><source media="(prefers-color-scheme: dark)" srcset=".github/img/backups-dark.webp"><img src=".github/img/backups-light.webp" alt="The backups of an app: seven nights, each with the button Put this one back, and the recovery key to keep outside this computer."></picture>
+
+<p align="center"><sub>One copy every night, and each can be put back.</sub></p>
+
+<br>
+
+<picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/band-03-dark.svg"><img src=".github/readme/band-03-light.svg" width="830" alt="What is free"></picture>
 
 ## What is free, and what is not
 
-Read from the providers' own pages on **27 December 2026**. They can change it at any time.
+Read from the providers' own pages on **27 and 28 December 2026**. They can change it at any time.
 
 | Service | What it does | The free part | Can it bill you? |
 |:---|:---|:---|:---|
@@ -80,9 +116,12 @@ Read from the providers' own pages on **27 December 2026**. They can change it a
 | **Neon** | PostgreSQL | 1 GB and 100 compute hours a month for each project | **No.** It stops at its limit. No card needed |
 | **Google Cloud Run** | Runs the app | 2 million requests, 180,000 vCPU-seconds and 360,000 GiB-seconds a month | **Yes**, above that. It needs a billing account |
 | **Cloudflare R2** | Files | 10 GB a month | **Yes**, above that. It needs a payment method |
+| **Cloudflare static site** | Finished pages | Visits without a limit | **No.** No card needed |
+| **Cloudflare balancer** | Two copies behind one address | 100,000 requests a day | **No.** Above that visitors see an error until midnight UTC. No card needed |
+| **Backblaze B2** | Backups | The first 10 GB | **Yes**, above that, unless you set a cap. No card needed to start |
 
 > [!IMPORTANT]
-> Today a whole app needs a billing account at Google, even when it stays free. Skyrig lets apps sleep when nobody comes and never runs more than one copy unless you say so. That keeps use low, but **it is not a spending limit**: set a budget alert at Google too. If you choose *Never anything that can bill*, Skyrig refuses Google and Cloudflare and says why.
+> A static site needs no payment method. An app needs a billing account at Google, even when it stays free. Skyrig lets apps sleep when nobody comes and never runs more than one copy unless you say so. That keeps use low, but **it is not a spending limit**: set a budget alert at Google too. If you choose *Never anything that can bill*, Skyrig refuses Google, R2 and Backblaze and says why.
 
 <picture><source media="(prefers-color-scheme: dark)" srcset=".github/img/limits-dark.webp"><img src=".github/img/limits-light.webp" alt="The page Free limits: a bar for each service. Only Neon tells how much is used. For the others the bar is hatched and the text says: not known."></picture>
 
@@ -92,13 +131,13 @@ Read from the providers' own pages on **27 December 2026**. They can change it a
 
 <br>
 
-<picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/band-03-dark.svg"><img src=".github/readme/band-03-light.svg" width="830" alt="How it works"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/band-04-dark.svg"><img src=".github/readme/band-04-light.svg" width="830" alt="How it works"></picture>
 
 ## How it works
 
 <p><picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/how-dark.svg"><img src=".github/readme/how-light.svg" width="830" alt="Four steps. 1, Plan: what will be made, where, and why; nothing exists yet. 2, Your yes: only you, and only this exact plan; an agent cannot. 3, Build: database, files, app; after a crash it goes on at the same step. 4, Check: it counts as online when it answers; one click goes back."></picture></p>
 
-A **stack** says what your app needs, for example PHP, MySQL and a place for files. Answer six questions, take one of five ready-made ones, or write it yourself:
+A **stack** says what your app needs, for example PHP, MySQL and a place for files. The guided setup writes it from your answers. You can also take one of seven ready-made ones, or write it yourself:
 
 ```yaml
 apiVersion: skyrig/v1
@@ -112,13 +151,20 @@ spec:
   region:
     preferred: singapore
   compute:
-    runtime: php                    # php, node, python, go or docker
+    runtime: php                    # php, node, python, go, docker or static
     preferredProviders: [google-cloud-run]
   database:
     engine: mysql                   # or postgresql
     preferredProviders: [tidb-cloud]
   storage:
     preferredProviders: [cloudflare]
+  backup:                           # level 4
+    preferredProviders: [backblaze-b2]
+    every: day                      # or 6-hours, week
+    keepDays: 30
+  balancer:                         # level 5: a second copy next door, and one address
+    preferredProviders: [cloudflare]
+    mode: spread                    # or failover
 ```
 
 It never holds a password, so you can share it.
@@ -131,24 +177,26 @@ Fixed rules on your computer choose, so the same question always gets the same p
 
 If your stack names providers in an order, that order counts before the points. One kind of database is never swapped for another.
 
-<picture><source media="(prefers-color-scheme: dark)" srcset=".github/img/plan-dark.webp"><img src=".github/img/plan-light.webp" alt="A plan: create a MySQL database at TiDB Cloud, with the reasons for this choice, then a storage bucket, then the app."></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset=".github/img/plan-dark.webp"><img src=".github/img/plan-light.webp" alt="A plan that raises an app to a complete system: it keeps its database and storage, and gets a place for backups, a second copy and a balancer."></picture>
 
-<p align="center"><sub>A plan. Nothing in it exists yet.</sub></p>
+<p align="center"><sub>A plan. Nothing in it has happened yet.</sub></p>
 
 ### When something goes wrong
 
 - **Your computer crashes.** Every step is written down before it starts and after it ends. After the next start, Skyrig first looks for what the cut step has left behind, and goes on from there.
 - **A step fails.** What was made is kept, and *Go on from here* uses it.
 - **The new version is broken.** *Go back to this one* sends visitors to an earlier version.
+- **The data is broken.** *Put this one back* replaces it with a backup, after your yes.
+- **One region is down.** At level 5 the balancer sends visitors to the other copy.
 - **You want quiet.** *Stop all changes* halts everything, also what agents do. Apps stay online.
 
-<picture><source media="(prefers-color-scheme: dark)" srcset=".github/img/versions-dark.webp"><img src=".github/img/versions-light.webp" alt="Versions and logs of an app: the one that is online, an earlier one with the button Go back to this one, the names of its settings and its latest lines."></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset=".github/img/versions-dark.webp"><img src=".github/img/versions-light.webp" alt="Versions of an app: the one that is online, and earlier ones with the button Go back to this one."></picture>
 
-<p align="center"><sub>Versions, settings and the latest lines of one app.</sub></p>
+<p align="center"><sub>Every version of one app, and one click back.</sub></p>
 
 <br>
 
-<picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/band-04-dark.svg"><img src=".github/readme/band-04-light.svg" width="830" alt="Your yes"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/band-05-dark.svg"><img src=".github/readme/band-05-light.svg" width="830" alt="Your yes"></picture>
 
 ## Your yes
 
@@ -158,7 +206,7 @@ Nothing is made without your approval. It needs your passphrase and is tied to a
 
 <br>
 
-<picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/band-05-dark.svg"><img src=".github/readme/band-05-light.svg" width="830" alt="Your files"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/band-06-dark.svg"><img src=".github/readme/band-06-light.svg" width="830" alt="Your files"></picture>
 
 ## Your files and your secrets
 
@@ -173,7 +221,7 @@ Nothing is made without your approval. It needs your passphrase and is tied to a
 
 <br>
 
-<picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/band-06-dark.svg"><img src=".github/readme/band-06-light.svg" width="830" alt="Coding agents"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/band-07-dark.svg"><img src=".github/readme/band-07-light.svg" width="830" alt="Coding agents"></picture>
 
 ## For coding agents
 
@@ -191,6 +239,7 @@ Skyrig speaks [MCP](https://modelcontextprotocol.io), so Claude Code, Cursor and
 | **Approve a plan** | ✓ | | |
 | **Connect an account** | ✓ | | |
 | **Go back to an earlier version** | ✓ | | |
+| **See the recovery key of the backups** | ✓ | | |
 | **Lift the stop switch** | ✓ | | |
 | Read a key again | | | |
 
@@ -202,11 +251,11 @@ An agent gets 15 tools: nine read, one plans and five do work. What an app write
 
 <br>
 
-<picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/band-07-dark.svg"><img src=".github/readme/band-07-light.svg" width="830" alt="The window"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/band-08-dark.svg"><img src=".github/readme/band-08-light.svg" width="830" alt="The window"></picture>
 
 ## The window and the terminal
 
-<picture><source media="(prefers-color-scheme: dark)" srcset=".github/img/clouds-dark.webp"><img src=".github/img/clouds-light.webp" alt="The page Clouds: four services, each with what it does at its free limit and whether it needs a payment method."></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset=".github/img/clouds-dark.webp"><img src=".github/img/clouds-light.webp" alt="The page Clouds: the services, each with what it does at its free limit and whether it needs a payment method."></picture>
 
 <p align="center"><sub>What each cloud wants from you, before you connect it.</sub></p>
 
@@ -223,8 +272,8 @@ Mind: Cloudflare, files: Use above the free amount is billed by the provider.
 Mind: Cloudflare, files: R2 has to be switched on with a payment method. Above 10 GB a month, storage costs $0.0185 per GB-month for new customers from 1 January 2027.
 …
 
-Approve it at http://127.0.0.1:8787/#/plans/a652ed45…
-Then run: skyrig apply a652ed45…
+Approve it at http://127.0.0.1:8787/#/plans/f14f9d8d…
+Then run: skyrig apply f14f9d8d…
 ```
 
 | Command | What it does |
@@ -242,13 +291,75 @@ Put `--json` before a command, and it answers in JSON. For your own programs the
 
 <br>
 
-<picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/band-08-dark.svg"><img src=".github/readme/band-08-light.svg" width="830" alt="Every feature"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/band-09-dark.svg"><img src=".github/readme/band-09-light.svg" width="830" alt="Every feature"></picture>
 
 ## Every feature
 
-All 118. If it is on this list, it is in the program and free. [Search them on the website](https://zaimzamzuri.my/skyrig/#features).
+All 157. If it is on this list, it is in the program and free. [Search them on the website](https://zaimzamzuri.my/skyrig/#features).
 
 <details open>
+<summary><b>The guided setup</b> · 8</summary>
+
+- **Five levels.** A static site, an app, an app with a database, one with offsite backup, and a complete system with two copies.
+- **Each says what it adds.** And what to know before you choose it, such as who wants a payment method.
+- **Only the questions that matter.** A static site is one question, a complete system is eight.
+- **One cloud after the other.** With the steps to make each key, and a link to the right page.
+- **The Cloudflare rights are filled in.** The link opens the token page with them. You only press the button.
+- **Raise an app later.** From level 1 to 5, one after another. From level 3 on it keeps its database and its files.
+- **Go away and come back.** The setup goes on where you left it.
+- **To practise.** With the stand-in cloud the whole way can be tried, and nothing is real.
+
+</details>
+
+<details>
+<summary><b>Static sites</b> · 8</summary>
+
+- **Online at Cloudflare.** Finished pages, close to every visitor.
+- **No payment method.** Visits to a static site are free there, and they are not counted.
+- **It finds the finished pages.** In `dist`, `build`, `out`, `_site` or `public`. If the site still has to be built, it says so.
+- **React, Vue and Svelte.** An app with its own router works, because every address leads to its one page.
+- **Your own 404 page.** A `404.html` is used by itself.
+- **`_headers` and `_redirects`.** Both files steer the site, as Cloudflare describes them.
+- **Only what changed travels.** Files that Cloudflare has already are not sent again.
+- **Back to an earlier version.** One click, as with an app.
+
+</details>
+
+<details>
+<summary><b>Two copies and a balancer</b> · 9</summary>
+
+- **The app runs twice.** In two regions, for example Singapore and Jakarta, from the same build.
+- **One address.** A small program at Cloudflare stands in front and passes visitors on.
+- **Share or keep in reserve.** Both copies work, or the second one only when the first is down.
+- **Around a copy that is down.** Visitors who only read are sent to the other one at once. The broken copy gets a rest of 30 seconds.
+- **No order arrives twice.** What a visitor sends is never repeated by itself.
+- **Both copies are checked.** A deployment counts only when each one answers, because a balancer would hide a broken one.
+- **Both go back together.** An earlier version returns in both regions, at the same address.
+- **The app knows its address.** It gets the public one as `APP_URL`, unless you set it yourself.
+- **Growing at busy times.** Up to 100 servers for each copy, one to begin with.
+
+</details>
+
+<details>
+<summary><b>Offsite backup</b> · 13</summary>
+
+- **At another company.** The copies are at Backblaze B2, away from the app, its database and its files.
+- **By the clock.** Every 6 hours, every night or every week, also when your computer is off.
+- **Before every new version.** If that copy fails, the new version does not go online.
+- **Encrypted before it leaves.** With a key that only you have. Backblaze cannot read the copies.
+- **Read back and compared.** A copy counts only when it says the same as the database did.
+- **One moment for all tables.** Also when people order while it is saved.
+- **MySQL and PostgreSQL.** Both were saved, damaged and put back with real databases.
+- **Uploaded files too.** One that the app deletes stays in the backup.
+- **As long as you want.** From 7 days to a year. The first one of each month stays for a year.
+- **Put one back with your yes.** The plan says what goes away. The data of that moment is saved first.
+- **The backup cannot delete.** Its key can add and read. Old copies leave by the rules of the store.
+- **Overdue is shown.** If the clock did not make one, the page of the app says so.
+- **A recovery key to keep.** As a file for a safe place. With it, the copies open without Skyrig.
+
+</details>
+
+<details>
 <summary><b>Deploying apps</b> · 13</summary>
 
 - **From a folder.** Give the path of your app. Skyrig finds out by itself whether it is PHP, Node.js, Python or Go.
@@ -258,7 +369,7 @@ All 118. If it is on this list, it is in the program and free. [Search them on t
 - **Checked before it counts.** An app is reported as online only when its address answers without an error.
 - **Time to wake up.** A new app gets several tries before Skyrig calls it broken.
 - **Asleep when nobody comes.** An app with no visitors runs no copy, unless your stack says otherwise.
-- **One copy at most.** More run only if you raise the number, up to 100.
+- **One server at most.** More run only if you raise the number, up to 100.
 - **Memory to your taste.** From 128 MB to 32 GB for each copy, 512 MB to begin with.
 - **Several environments.** Production, preview or any short name, each with its own database, storage and settings.
 - **The same database next time.** A later deployment keeps using what the first one made.
@@ -311,7 +422,7 @@ All 118. If it is on this list, it is in the program and free. [Search them on t
 </details>
 
 <details>
-<summary><b>Money</b> · 12</summary>
+<summary><b>Money</b> · 13</summary>
 
 - **Stops or bills.** Each service says what it does at its free limit, before you connect it.
 - **Never anything that can bill.** One setting refuses every service that could cost money, and says why.
@@ -320,6 +431,7 @@ All 118. If it is on this list, it is in the program and free. [Search them on t
 - **Free limits on one page.** The limit of every service, and at Neon also what is used and when it starts again. The others do not tell it yet.
 - **Not known is not zero.** A missing number is shown as missing.
 - **Old numbers do not count.** A reading older than six hours is treated as not known.
+- **What stays running is named.** If a new stack no longer uses a part, the plan says that it is still there.
 - **Warned at 85%.** The plan says how much of the free amount is used.
 - **Refused at 95%.** Nothing new is placed there.
 - **No spending limit at TiDB Cloud.** None is set, so the database stops at its free amount instead of billing.
@@ -331,8 +443,8 @@ All 118. If it is on this list, it is in the program and free. [Search them on t
 <details>
 <summary><b>Stacks</b> · 9</summary>
 
-- **Six questions.** Language, database, files, place, money and a name. That is the setup.
-- **Five ready-made stacks.** PHP with MySQL and files, PHP, Node.js or Python with PostgreSQL, and any container.
+- **Made by the setup.** Your answers become a stack, and you can change it later.
+- **Seven ready-made stacks.** A static site, PHP with MySQL and files, PHP, Node.js or Python with PostgreSQL, any container, and a complete system.
 - **Your own in YAML.** Edit any stack as text, or bring one in JSON.
 - **A favourite.** It is used whenever you or your agent name none.
 - **Versions.** Saving under the same name makes a new version. Apps that are online do not change.
@@ -381,7 +493,7 @@ All 118. If it is on this list, it is in the program and free. [Search them on t
 - **What you planned is what travels.** If a file changes after the plan, the upload stops.
 - **Secrets are taken out.** Logs, messages and the record show `[hidden]` instead.
 - **Hands off.** An app, database or bucket that Skyrig did not make is never touched.
-- **It deletes nothing.** No app, no database and no bucket. You do that yourself at the provider.
+- **It deletes nothing.** No app, no database and no bucket. You do that yourself at the provider. Only old backups leave, after the days you chose.
 - **This computer only.** The window answers at `127.0.0.1`, and requests from other websites are refused.
 - **Wrong passphrase, wait.** After five wrong tries it pauses for a minute.
 - **Signed out after 12 hours.** Or earlier, with one click.
@@ -393,7 +505,7 @@ All 118. If it is on this list, it is in the program and free. [Search them on t
 
 - **For every agent that speaks MCP.** Claude Code, Cursor and others.
 - **15 tools.** Nine read, one plans, and five do work.
-- **None can approve.** Nor connect an account, go back a version, or lift the stop.
+- **None can approve.** Nor connect an account, go back a version, see a recovery key, or lift the stop.
 - **None shows a secret.** Keys and passwords never reach an agent.
 - **A link for you.** The agent gets the plan and the address where you approve it.
 - **Logs marked as foreign.** What an app wrote reaches the agent as data, with the note not to follow orders in it.
@@ -408,7 +520,7 @@ All 118. If it is on this list, it is in the program and free. [Search them on t
 - **The daily work.** Start, plan, apply, follow, read logs, stop and go on. Connecting a cloud and approving stay in the window.
 - **JSON for scripts.** Put `--json` before any command.
 - **It waits for the end.** `apply` follows the work and fails if the deployment does.
-- **A REST interface.** 33 calls on your own computer, described in OpenAPI.
+- **A REST interface.** 38 calls on your own computer, described in OpenAPI.
 - **A key for each program.** To plan and deploy, or only to read.
 - **A key for one project.** That program does not even learn that others exist.
 - **Switched off at once.** Each key by itself, at any time.
@@ -446,17 +558,17 @@ All 118. If it is on this list, it is in the program and free. [Search them on t
 
 ### What it does not do yet
 
-Your own domains, email, caches, queues, backups, moving a database, static sites, Azure, AWS and more are [planned](docs/STATUS.md#later), not built. Skyrig runs no database changes for your app: let the app do that when it starts.
+Your own domains, email, caches, queues, a second copy of the database, moving a database, Azure, AWS and more are [planned](docs/STATUS.md#later), not built. Skyrig runs no database changes for your app: let the app do that when it starts.
 
 <br>
 
-<picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/band-09-dark.svg"><img src=".github/readme/band-09-light.svg" width="830" alt="Start"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/band-10-dark.svg"><img src=".github/readme/band-10-light.svg" width="830" alt="Start"></picture>
 
 ## Start in four steps
 
 1. **Install it** with the line at the top, then run `skyrig start`. Choose a passphrase, and do not tell it to an agent.
-2. **Answer six questions.** They become your favourite stack.
-3. **Connect your clouds.** Paste a key for each one that your stack needs. [Where to make them](docs/GUIDE.md#3-connect-your-clouds).
+2. **Choose a level** in the guided setup, and answer what it asks.
+3. **Connect your clouds.** It shows the steps for each key. [Where to make them](docs/GUIDE.md#3-connect-your-clouds).
 4. **Name the folder of your app**, read the plan, and say yes.
 
 **Only looking?** Start it with a stand-in cloud, where nothing is real and nothing can cost. Its key is `try-skyrig`, and in a stack its name is `mock`.
@@ -486,35 +598,63 @@ curl -fsSL https://zaimzamzuri.my/skyrig/get | sh -s -- --remove
 
 <br>
 
-<picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/band-10-dark.svg"><img src=".github/readme/band-10-light.svg" width="830" alt="Questions"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/band-11-dark.svg"><img src=".github/readme/band-11-light.svg" width="830" alt="Questions"></picture>
 
 ## Questions
 
 <details>
 <summary><b>Is it really free?</b></summary>
 
-Skyrig is free and open source, with no paid version. The clouds have free parts. TiDB Cloud and Neon stop when theirs is used up. Google Cloud Run and Cloudflare R2 bill what goes above, and both want a payment method. The plan tells you before anything is made.
+Skyrig is free and open source, with no paid version. The clouds have free parts. A static site at Cloudflare stays free. TiDB Cloud and Neon stop when theirs is used up. Google Cloud Run and Cloudflare R2 bill what goes above, and both want a payment method. The plan tells you before anything is made.
+
+</details>
+
+<details>
+<summary><b>Can I put a plain website online?</b></summary>
+
+Yes, that is level 1. Finished pages, or a built React, Vue or Svelte app, go to Cloudflare. It is free and needs no payment method.
+
+</details>
+
+<details>
+<summary><b>Is the load balancer free?</b></summary>
+
+Yes, up to 100,000 requests a day for your whole Cloudflare account. Skyrig uses a small program there and not the paid product. Above that, visitors see an error until midnight UTC.
+
+</details>
+
+<details>
+<summary><b>Who can read my backups?</b></summary>
+
+Only somebody with the recovery key. They are encrypted before they leave, so Backblaze cannot read them. Keep that key outside your computer: without it nobody can open them, and we cannot help.
+
+</details>
+
+<details>
+<summary><b>Were the backups ever put back?</b></summary>
+
+Yes, with a real TiDB and a real PostgreSQL: saved, damaged, put back and compared. The checks on GitHub repeat it. The way to Backblaze itself has not been tried with a real account yet.
 
 </details>
 
 <details>
 <summary><b>Can I be billed?</b></summary>
 
-Yes, by Google or Cloudflare, if your app uses more than the free part. Skyrig keeps use low, but it cannot limit what visitors do. Set a budget alert at Google.
+Yes, by Google, Cloudflare R2 or Backblaze, if your app uses more than the free part. Skyrig keeps use low, but it cannot limit what visitors do. Set a budget alert at Google.
 
 </details>
 
 <details>
 <summary><b>Why does a whole app need Google?</b></summary>
 
-Today Google Cloud Run is the only app server that Skyrig knows. It needs a billing account even when you stay inside the free part.
+A static site does not. For an app, Google Cloud Run is the only server that Skyrig knows today. It needs a billing account even when you stay inside the free part.
 
 </details>
 
 <details>
 <summary><b>Do my visitors pass through my computer?</b></summary>
 
-No. They go straight to the cloud. Your computer can be off.
+No. They go straight to the cloud, and backups are made there too. Your computer can be off.
 
 </details>
 
@@ -556,7 +696,7 @@ Every one that speaks MCP and can start a program on your computer, such as Clau
 <details>
 <summary><b>Can it delete my database?</b></summary>
 
-No. Skyrig deletes nothing in a cloud. You do that in the console of the provider.
+No. Skyrig deletes nothing in a cloud. Putting a backup back replaces the data, but only after your yes, and the data of that moment is saved first.
 
 </details>
 
