@@ -6,7 +6,7 @@
 
 **[Website, with things to try](https://zaimzamzuri.my/skyrig/)** · **[Download](https://github.com/zaimzamzuri/skyrig/releases/latest)** · [Examples](#nine-real-apps-to-start-from) · [What it can host](#what-it-can-host) · [Frameworks](#bring-what-you-know) · [What is free](#what-is-free-and-what-is-not) · [AI agents](#your-ai-agent-runs-it-you-say-yes) · [Guide](docs/GUIDE.md)
 
-[![CI](https://github.com/zaimzamzuri/skyrig/actions/workflows/ci.yml/badge.svg)](https://github.com/zaimzamzuri/skyrig/actions/workflows/ci.yml) [![Frameworks](https://github.com/zaimzamzuri/skyrig/actions/workflows/frameworks.yml/badge.svg)](https://github.com/zaimzamzuri/skyrig/actions/workflows/frameworks.yml) [![Examples](https://github.com/zaimzamzuri/skyrig/actions/workflows/examples.yml/badge.svg)](https://github.com/zaimzamzuri/skyrig/actions/workflows/examples.yml) [![Latest release](https://img.shields.io/github/v/release/zaimzamzuri/skyrig?label=latest&color=b93800)](https://github.com/zaimzamzuri/skyrig/releases/latest) [![Licence: AGPL-3.0](https://img.shields.io/badge/licence-AGPL--3.0-b93800)](LICENSE)
+[![CI](https://github.com/zaimzamzuri/skyrig/actions/workflows/ci.yml/badge.svg)](https://github.com/zaimzamzuri/skyrig/actions/workflows/ci.yml) [![Frameworks](https://github.com/zaimzamzuri/skyrig/actions/workflows/frameworks.yml/badge.svg)](https://github.com/zaimzamzuri/skyrig/actions/workflows/frameworks.yml) [![Examples](https://github.com/zaimzamzuri/skyrig/actions/workflows/examples.yml/badge.svg)](https://github.com/zaimzamzuri/skyrig/actions/workflows/examples.yml)
 
 </div>
 
