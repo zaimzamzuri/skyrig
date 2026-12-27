@@ -1,6 +1,6 @@
 # Status
 
-**Version 0.4.1.** Written on 28 December 2026.
+**Version 0.4.2.** Written on 28 December 2026.
 
 | Part | State |
 |:---|:---|

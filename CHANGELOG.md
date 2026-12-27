@@ -1,9 +1,10 @@
 # Changes
 
-## 0.4.1 (28 December 2026)
+## 0.4.2 (28 December 2026)
 
-Find the name of what you use before you choose anything.
+Find the name of what you use before you choose anything. With everything from 0.4.1, which was never published.
 
+- Languages by the names people know: JavaScript and TypeScript, C#, and any other language in a container
 - Every level shows its names at once: HTML, React, Vue or Astro, then Laravel, Next.js, Django or Rails, then MySQL, PostgreSQL and SQLite
 - A static site is chosen by name too: React, Vue, Svelte, Astro, Next.js, Gatsby, Hugo, Jekyll, Eleventy and Docusaurus. Each says how it is built and where its pages are
 - Every database is always shown, with its provider and its free amount. One that cannot be used says why. Before, SQLite was hidden without a word
