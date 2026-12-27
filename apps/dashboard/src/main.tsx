@@ -151,7 +151,7 @@ function Deploy() {
     <details><summary>Settings of the app</summary><label style={{ marginTop: 10 }}>One in each line, like in a .env file<textarea style={{ minHeight: 120 }} value={f.settings} onChange={on('settings')} placeholder="APP_KEY=…" spellCheck={false} autoComplete="off" /><small>They go into the key store of this computer. Skyrig adds the database and storage by itself.</small></label></details>
     <Problem of={error} /><div><button className="go" disabled={busy}>{busy ? 'Working out the plan…' : 'Show the plan'}</button></div></form></>;
 }
-function Why({ c, name }: { c: Choice; name: string }) { return <details><summary>Why {name}?</summary><ul className="soft">{c.reasons.map((r) => <li key={r}>{r}</li>)}{c.rejected.map((r) => <li key={r.provider + r.reason}>Not {r.provider}: {r.reason}</li>)}</ul></details>; }
+function Why({ c, nameOf }: { c: Choice; nameOf: (id: string) => string }) { return <details><summary>Why {nameOf(c.provider)}?</summary><ul className="soft">{c.reasons.map((r) => <li key={r}>{r}</li>)}{c.rejected.map((r) => <li key={r.provider + r.reason}>Not {nameOf(r.provider)}: {r.reason}</li>)}</ul></details>; }
 function PlanPage({ id }: { id: string }) {
   const { data: p, error } = useApi<Plan>(`/plans/${id}`); const providers = useApi<Provider[]>('/providers'); const { busy, error: failed, act } = useAct();
   if (!p) return <Problem of={error} />;
@@ -159,7 +159,7 @@ function PlanPage({ id }: { id: string }) {
   const old = Date.parse(p.expiresAt) < Date.now();
   return <><Head title={`Plan for ${p.body.projectName}`} text={`${p.body.environment}, valid until ${when(p.expiresAt)}`} />
     {p.body.usesMock && <div className="note">This plan uses the stand-in cloud. Nothing real will be created.</div>}
-    <section className="panel"><h2>What will happen</h2><ol className="steps">{p.body.steps.map((s, i) => <li key={s.id}><span className="n">{i + 1}</span><div>{s.title}{p.body.choices[s.id] && <Why c={p.body.choices[s.id]!} name={nameOf(s.provider)} />}</div><span className="tag">{s.action === 'reuse' ? 'exists' : s.action === 'deploy' ? 'app' : 'new'}</span></li>)}</ol>
+    <section className="panel"><h2>What will happen</h2><ol className="steps">{p.body.steps.map((s, i) => <li key={s.id}><span className="n">{i + 1}</span><div>{s.title}{p.body.choices[s.id] && <Why c={p.body.choices[s.id]!} nameOf={nameOf} />}</div><span className="tag">{s.action === 'reuse' ? 'exists' : s.action === 'deploy' ? 'app' : 'new'}</span></li>)}</ol>
       <p className="soft wrap">App: {p.body.source.directory ?? p.body.source.image}{p.body.app && `, ${p.body.app.files} files, ${(p.body.app.bytes / 1048576).toFixed(1)} MB`}</p>
       {p.body.settings.names.length > 0 && <p className="soft wrap">Settings: {p.body.settings.names.join(', ')}</p>}
       {p.body.app && p.body.app.leftOut.length > 0 && <p className="soft wrap">Stays on this computer: {p.body.app.leftOut.join(', ')}</p>}</section>
@@ -184,12 +184,13 @@ function Work() {
   return <><Head title="Work" text="Every deployment, newest first." /><Problem of={ops.error} /><section className="panel">{ops.data?.length === 0 ? <p className="soft">Nothing has run yet.</p> : <ul className="list">{ops.data?.map((o) => <li key={o.id}><a href={`#/operations/${o.id}`}>{projects.data?.find((p) => p.id === o.projectId)?.name ?? 'app'}, {when(o.createdAt)}</a><Tag of={o.state} map={STATE} /></li>)}</ul>}</section></>;
 }
 function Limits() {
-  const { data, error } = useApi<Meter[]>('/quotas', 30_000);
+  const { data, error } = useApi<Meter[]>('/quotas', 30_000); const providers = useApi<Provider[]>('/providers');
+  const nameOf = (service: string) => providers.data?.find((p) => p.capabilities.some((c) => c.service === service))?.name ?? service;
   const num = (n: number, unit: string) => (unit === 'bytes' ? `${(n / 1e9).toLocaleString(undefined, { maximumFractionDigits: 2 })} GB` : `${n.toLocaleString()} ${unit}`);
   return <><Head title="Free limits" text="What is known about your free amounts. Where a provider does not tell, Skyrig says so and does not show a zero." /><Problem of={error} />
     {data?.length === 0 && <section className="panel"><p className="soft">Nothing was measured yet. Connect a cloud and press Look again.</p></section>}
     <div className="cards">{data?.map((m) => { const used = m.observedUsage ?? m.estimatedUsage; const share = used !== null && m.limit ? used / m.limit : null; const tone = share === null ? 'unknown' : share >= .95 ? 'bad' : share >= .7 ? 'warn' : ''; return <section className="panel" key={`${m.serviceId}${m.metric}${m.resourceId ?? m.providerAccountId}`}>
-      <div className="row between"><h2>{m.serviceId}: {m.metric}</h2><span className={`tag ${m.overageBehavior === 'billed' ? 'warn' : 'good'}`}>{m.overageBehavior === 'billed' ? 'Billed above' : 'Stops there'}</span></div>
+      <div className="row between"><h2>{nameOf(m.serviceId)}: {m.metric}</h2><span className={`tag ${m.overageBehavior === 'billed' ? 'warn' : 'good'}`}>{m.overageBehavior === 'billed' ? 'Billed above' : 'Stops there'}</span></div>
       <div className={`gauge ${tone}`} role="img" aria-label={share === null ? 'Use is not known' : `${Math.round(share * 100)}% used`}>{share !== null && <i style={{ width: `${Math.min(100, share * 100)}%` }} />}</div>
       <p>{used === null ? 'Used: not known' : `Used: ${num(used, m.unit)}`}{m.limit !== null && ` of ${num(m.limit, m.unit)}`}</p>{m.resetAt && <p className="soft">Starts again {when(m.resetAt)}</p>}</section>; })}</div></>;
 }
