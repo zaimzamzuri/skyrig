@@ -2,7 +2,7 @@
  * The small program that makes the backups. It is built at the cloud of the app and runs there by the clock.
  * It can add and read copies but not delete them: its key does not allow that, and old ones leave by the rules of the store.
  */
-const DOCKERFILE = String.raw`FROM rclone/rclone:1.72.1 AS rclone
+const DOCKERFILE = String.raw`FROM rclone/rclone:1.76.1 AS rclone
 FROM ubuntu:26.04
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates mysql-client postgresql-client && rm -rf /var/lib/apt/lists/*
 COPY --from=rclone /usr/local/bin/rclone /usr/local/bin/rclone
