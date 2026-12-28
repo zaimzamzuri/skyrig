@@ -10,6 +10,10 @@
 
 </div>
 
+<!-- why: made by readme-art/usp/readme.py -->
+<p align="center"><a href="https://zaimzamzuri.my/skyrig/#agents"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/why-1-dark.svg"><img src=".github/readme/why-1-light.svg" width="268" alt="Your agent builds. You say yes. It plans and deploys. It cannot approve, and it never sees a key of your clouds."></picture></a> <a href="https://zaimzamzuri.my/skyrig/#free"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/why-2-dark.svg"><img src=".github/readme/why-2-light.svg" width="268" alt="The price comes first. You see what stops by itself and what can bill, before anything exists."></picture></a> <a href="https://zaimzamzuri.my/skyrig/#compare"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/why-3-dark.svg"><img src=".github/readme/why-3-light.svg" width="268" alt="Your computer can be off. Your app lives in your own cloud accounts, even if you remove Skyrig."></picture></a></p>
+<!-- /why -->
+
 > **How free?** A website cannot cost you anything. Neither can a JavaScript or TypeScript app at Cloudflare alone, without uploaded files. An app at Google is free up to 2 million requests a month, and Google can bill what goes above. Skyrig says which one it is before you say yes.
 
 **On Windows**, one line in PowerShell:
